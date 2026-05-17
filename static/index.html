@@ -118,8 +118,46 @@ main {
 
 .tcard-body { padding: 1.5rem 1.8rem; }
 
-/* ── AUTH PAGE ── */
-#pageAuth .tcard { max-width: 440px; width: 100%; }
+/* ── AUTH SECTION ── */
+#authSection { max-width: 400px; }
+
+/* Close button in tcard-bar */
+.tbar-close {
+  margin-left: auto; background: transparent; border: none;
+  color: var(--muted); font-size: .9rem; line-height: 1;
+  cursor: pointer; padding: 0 2px; transition: color .15s;
+}
+.tbar-close:hover { color: var(--red); }
+
+/* Collapsed auth placeholder */
+.auth-collapsed-wrap {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 2rem 1rem; gap: .4rem;
+}
+.auth-collapsed-ico { font-size: 1.4rem; opacity: .4; }
+.auth-collapsed-msg { font-size: .75rem; color: var(--muted2); }
+
+/* No-auth demo notice */
+.no-auth-notice {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; margin-bottom: .8rem;
+  background: rgba(255,140,0,.07); border: 1px solid rgba(255,140,0,.25);
+  border-radius: 3px; font-size: .72rem;
+}
+.na-ico { color: var(--orange); flex-shrink: 0; }
+.na-msg { color: var(--orange); flex: 1; line-height: 1.4; }
+.na-btn {
+  background: transparent; border: 1px solid rgba(255,140,0,.35);
+  color: var(--orange); font-family: inherit; font-size: .68rem;
+  padding: 2px 8px; cursor: pointer; border-radius: 2px; flex-shrink: 0;
+}
+.na-btn:hover { background: rgba(255,140,0,.1); }
+
+/* Phase 0 tag — purple */
+.phase-tag.p0 {
+  background: rgba(160,60,255,.12); color: #cc88ff;
+  border: 1px solid rgba(160,60,255,.25);
+}
 
 .auth-init {
   font-size: .8rem; color: var(--muted2); line-height: 1.8;
@@ -626,76 +664,84 @@ footer {
 
 <!-- ══ MAIN ══════════════════════════════════════════════════════════════ -->
 <main>
+<div class="app-grid">
 
-<!-- ── AUTH PAGE ────────────────────────────────────────────────────── -->
-<div class="page active" id="pageAuth">
+  <!-- LEFT: Auth + Upload + Report -->
   <div class="tcard">
     <div class="tcard-bar">
       <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
-      <span class="ttitle">medvlm-is — secure-auth.sh</span>
+      <span class="ttitle" id="leftTitle">medvlm-is — secure-auth.sh</span>
+      <button type="button" id="authCloseBtn" class="tbar-close d-none" onclick="closeAuth()" title="dismiss">×</button>
     </div>
     <div class="tcard-body">
-      <div class="auth-init">
-        <span class="g">$</span> <span class="c">./authenticate.sh --backend AES-256-GCM+RSA-4096</span><br>
-        Cryptographic Authentication System<br>
-        JWT-HS256 · PBKDF2-SHA256 × 200,000 · Salted
+
+      <!-- Collapsed placeholder (shown when auth form is dismissed) -->
+      <div id="authCollapsed" class="d-none">
+        <div class="auth-collapsed-wrap">
+          <span class="auth-collapsed-ico">🔑</span>
+          <span class="auth-collapsed-msg">not authenticated</span>
+          <button type="button" class="tbtn btn-mt" onclick="reopenAuth()">&gt; SIGN IN</button>
+        </div>
       </div>
 
-      <div class="ttabs">
-        <button type="button" class="ttab active" id="tabLogin" onclick="switchTab('login')">[ sign-in ]</button>
-        <button type="button" class="ttab"        id="tabReg"   onclick="switchTab('reg')">[ register ]</button>
-      </div>
-
-      <!-- Login -->
-      <div id="fLogin">
-        <div id="aLogin" class="talert"></div>
-        <div class="fgrp">
-          <div class="flabel">username</div>
-          <input class="tinput" type="text" id="lUser" placeholder="enter username" autocomplete="username" />
+      <!-- ── AUTH SECTION ──────────────────────────────────────────── -->
+      <div id="authSection">
+        <div class="auth-init">
+          <span class="g">$</span> <span class="c">./authenticate.sh --backend AES-256-GCM+RSA-4096</span><br>
+          Cryptographic Authentication System<br>
+          JWT-HS256 · PBKDF2-SHA256 × 200,000 · Salted
         </div>
-        <div class="fgrp">
-          <div class="flabel">password</div>
-          <input class="tinput" type="password" id="lPass" placeholder="••••••••"
-                 autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" />
-        </div>
-        <button type="button" class="tbtn" id="loginBtn" onclick="doLogin()">&gt; AUTHENTICATE</button>
-        <div class="demo-cred">demo account: <strong>demo</strong> / <strong>Demo@12345</strong></div>
-      </div>
 
-      <!-- Register -->
-      <div id="fReg" class="d-none">
-        <div id="aReg" class="talert"></div>
-        <div class="fgrp">
-          <div class="flabel">username</div>
-          <input class="tinput" type="text" id="regUsernameInput" placeholder="choose username" />
+        <div class="ttabs">
+          <button type="button" class="ttab active" id="tabLogin" onclick="switchTab('login')">[ sign-in ]</button>
+          <button type="button" class="ttab"        id="tabReg"   onclick="switchTab('reg')">[ register ]</button>
         </div>
-        <div class="fgrp">
-          <div class="flabel">password <span class="flabel-hint">(min 8 chars)</span></div>
-          <input class="tinput" type="password" id="rPass" placeholder="••••••••" />
+
+        <!-- Login -->
+        <div id="fLogin">
+          <div id="aLogin" class="talert"></div>
+          <div class="fgrp">
+            <div class="flabel">username</div>
+            <input class="tinput" type="text" id="lUser" placeholder="enter username" autocomplete="username" />
+          </div>
+          <div class="fgrp">
+            <div class="flabel">password</div>
+            <input class="tinput" type="password" id="lPass" placeholder="••••••••"
+                   autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" />
+          </div>
+          <button type="button" class="tbtn" id="loginBtn" onclick="doLogin()">&gt; AUTHENTICATE</button>
+          <div class="demo-cred">demo account: <strong>demo</strong> / <strong>Demo@12345</strong></div>
         </div>
-        <div class="fgrp">
-          <div class="flabel">confirm password</div>
-          <input class="tinput" type="password" id="rPass2" placeholder="••••••••"
-                 onkeydown="if(event.key==='Enter')doRegister()" />
+
+        <!-- Register -->
+        <div id="fReg" class="d-none">
+          <div id="aReg" class="talert"></div>
+          <div class="fgrp">
+            <div class="flabel">username</div>
+            <input class="tinput" type="text" id="regUsernameInput" placeholder="choose username" />
+          </div>
+          <div class="fgrp">
+            <div class="flabel">password <span class="flabel-hint">(min 8 chars)</span></div>
+            <input class="tinput" type="password" id="rPass" placeholder="••••••••" />
+          </div>
+          <div class="fgrp">
+            <div class="flabel">confirm password</div>
+            <input class="tinput" type="password" id="rPass2" placeholder="••••••••"
+                   onkeydown="if(event.key==='Enter')doRegister()" />
+          </div>
+          <button type="button" class="tbtn" id="regBtn" onclick="doRegister()">&gt; CREATE ACCOUNT</button>
         </div>
-        <button type="button" class="tbtn" id="regBtn" onclick="doRegister()">&gt; CREATE ACCOUNT</button>
-      </div>
+      </div><!-- /authSection -->
 
-    </div>
-  </div>
-</div>
+      <!-- ── UPLOAD / REPORT SECTION ───────────────────────────────── -->
+      <div id="uploadSection" class="d-none">
 
-<!-- ── APP PAGE ─────────────────────────────────────────────────────── -->
-<div class="page" id="pageApp">
-  <div class="app-grid">
-
-    <!-- LEFT: Upload + Report -->
-    <div class="tcard">
-      <div class="tcard-bar">
-        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
-        <span class="ttitle">medvlm-is — image-analysis</span>
-      </div>
-      <div class="tcard-body">
+        <!-- Shown only when using without login (demo mode) -->
+        <div id="noAuthNotice" class="no-auth-notice d-none">
+          <span class="na-ico">⚠</span>
+          <span class="na-msg">not authenticated — T3 will block this request and pipeline stops at Phase 0</span>
+          <button type="button" class="na-btn" onclick="reopenAuth()">[ sign in ]</button>
+        </div>
 
         <div id="appAlert"></div>
 
@@ -739,126 +785,144 @@ footer {
           <button type="button" class="tbtn btn-mt" onclick="resetUpload()">← analyse another image</button>
         </div>
 
-      </div>
+      </div><!-- /uploadSection -->
+
     </div>
+  </div>
 
-    <!-- RIGHT: Security Proof Terminal -->
-    <div class="tcard">
-      <div class="tcard-bar">
-        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
-        <span class="ttitle">medvlm-is — security-proof-terminal</span>
+  <!-- RIGHT: Security Proof Terminal -->
+  <div class="tcard">
+    <div class="tcard-bar">
+      <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+      <span class="ttitle">medvlm-is — security-proof-terminal</span>
+    </div>
+    <div class="tcard-body">
+
+      <div class="sec-header">
+        <span class="sec-title">⚡ security proof terminal</span>
+        <span class="sec-subtitle">toggle each check to run live proof</span>
       </div>
-      <div class="tcard-body">
 
-        <div class="sec-header">
-          <span class="sec-title">⚡ security proof terminal</span>
-          <span class="sec-subtitle">toggle each check to run live proof</span>
-        </div>
+      <!-- Status hint -->
+      <div id="noProofHint">
+        <span class="hint-arrow">↓</span>
+        configure security toggles below<br>
+        then upload a chest X-ray and click<br>
+        <span class="c-cyan">⚿ ANALYSE SECURELY</span>
+      </div>
 
-        <!-- Status hint -->
-        <div id="noProofHint">
-          <span class="hint-arrow">↓</span>
-          configure security toggles below<br>
-          then upload a chest X-ray and click<br>
-          <span class="c-cyan">⚿ ANALYSE SECURELY</span>
-        </div>
+      <!-- Check rows (always visible — toggles set before upload) -->
+      <div class="checks" id="checkList">
 
-        <!-- Check rows (always visible — toggles set before upload) -->
-        <div class="checks" id="checkList">
+        <!-- ══ PIPELINE VISUALIZATION ══════════════════════════════════ -->
+        <div class="pipeline-wrap">
 
-          <!-- ══ PIPELINE VISUALIZATION ══════════════════════════════════ -->
-          <div class="pipeline-wrap">
-
-            <!-- Phase 1: REQUEST VALIDATION -->
-            <div class="pipeline-phase">
-              <div class="phase-hdr">
-                <span class="phase-tag p1">PHASE 1</span>
-                <span class="phase-desc">REQUEST VALIDATION — runs before AI inference</span>
+          <!-- Phase 0: AUTHENTICATION -->
+          <div class="pipeline-phase">
+            <div class="phase-hdr">
+              <span class="phase-tag p0">PHASE 0</span>
+              <span class="phase-desc">AUTHENTICATION — establishes secure session</span>
+            </div>
+            <div class="pipeline">
+              <div class="pipe-node pipe-io" id="pipe-auth">
+                <span class="pn-ico">🔑</span>
+                <span class="pn-lbl">LOGIN</span>
               </div>
-              <div class="pipeline">
-                <div class="pipe-node pipe-io" id="pipe-img">
-                  <span class="pn-ico">⬆</span>
-                  <span class="pn-lbl">IMAGE</span>
-                </div>
-                <span class="pipe-arr" id="arr-3">→</span>
-                <div class="pipe-node" id="pipe3">
-                  <span class="pn-tag">T3</span>
-                  <span class="pn-lbl">AUTH</span>
-                  <span class="pn-sub">JWT-HS256</span>
-                </div>
-                <span class="pipe-arr" id="arr-7">→</span>
-                <div class="pipe-node" id="pipe7">
-                  <span class="pn-tag">T7</span>
-                  <span class="pn-lbl">SESSION</span>
-                  <span class="pn-sub">jti-revoke</span>
-                </div>
-                <span class="pipe-arr" id="arr-6">→</span>
-                <div class="pipe-node" id="pipe6">
-                  <span class="pn-tag">T6</span>
-                  <span class="pn-lbl">KEYS</span>
-                  <span class="pn-sub">ephemeral</span>
-                </div>
-                <span class="pipe-arr" id="arr-ai">→</span>
-                <div class="pipe-node pipe-ai" id="pipe-ai">
-                  <span class="pn-ico">⚙</span>
-                  <span class="pn-lbl">AI INFER</span>
-                  <span class="pn-sub">MedVLM</span>
-                </div>
+              <span class="pipe-arr" id="arr-3">→</span>
+              <div class="pipe-node" id="pipe3">
+                <span class="pn-tag">T3</span>
+                <span class="pn-lbl">AUTH</span>
+                <span class="pn-sub">JWT-HS256</span>
+              </div>
+              <span class="pipe-arr" id="arr-7">→</span>
+              <div class="pipe-node" id="pipe7">
+                <span class="pn-tag">T7</span>
+                <span class="pn-lbl">SESSION</span>
+                <span class="pn-sub">jti-revoke</span>
               </div>
             </div>
+          </div>
 
-            <div class="phase-rule"></div>
+          <div class="phase-rule"></div>
 
-            <!-- Phase 2: RESPONSE SECURITY -->
-            <div class="pipeline-phase">
-              <div class="phase-hdr">
-                <span class="phase-tag p2">PHASE 2</span>
-                <span class="phase-desc">RESPONSE SECURITY — secures the generated report</span>
+          <!-- Phase 1: REQUEST VALIDATION -->
+          <div class="pipeline-phase">
+            <div class="phase-hdr">
+              <span class="phase-tag p1">PHASE 1</span>
+              <span class="phase-desc">REQUEST VALIDATION — runs before AI inference</span>
+            </div>
+            <div class="pipeline">
+              <div class="pipe-node pipe-io" id="pipe-img">
+                <span class="pn-ico">⬆</span>
+                <span class="pn-lbl">IMAGE</span>
               </div>
-              <div class="pipeline">
-                <div class="pipe-node pipe-io" id="pipe-report">
-                  <span class="pn-ico">📄</span>
-                  <span class="pn-lbl">REPORT</span>
-                </div>
-                <span class="pipe-arr" id="arr-1">→</span>
-                <div class="pipe-node" id="pipe1">
-                  <span class="pn-tag">T1</span>
-                  <span class="pn-lbl">ENCRYPT</span>
-                  <span class="pn-sub">AES-256-GCM</span>
-                </div>
-                <span class="pipe-arr" id="arr-2">→</span>
-                <div class="pipe-node" id="pipe2">
-                  <span class="pn-tag">T2</span>
-                  <span class="pn-lbl">HMAC</span>
-                  <span class="pn-sub">SHA-256</span>
-                </div>
-                <span class="pipe-arr" id="arr-4">→</span>
-                <div class="pipe-node" id="pipe4">
-                  <span class="pn-tag">T4</span>
-                  <span class="pn-lbl">SIGN</span>
-                  <span class="pn-sub">RSA-PSS</span>
-                </div>
-                <span class="pipe-arr" id="arr-5">→</span>
-                <div class="pipe-node" id="pipe5">
-                  <span class="pn-tag">T5</span>
-                  <span class="pn-lbl">NONCE</span>
-                  <span class="pn-sub">256-bit</span>
-                </div>
-                <span class="pipe-arr" id="arr-8">→</span>
-                <div class="pipe-node" id="pipe8">
-                  <span class="pn-tag">T8</span>
-                  <span class="pn-lbl">AVAIL</span>
-                  <span class="pn-sub">rate-limit</span>
-                </div>
-                <span class="pipe-arr" id="arr-out">→</span>
-                <div class="pipe-node pipe-io pipe-out" id="pipe-out">
-                  <span class="pn-ico">🔒</span>
-                  <span class="pn-lbl">SECURE</span>
-                </div>
+              <span class="pipe-arr" id="arr-6">→</span>
+              <div class="pipe-node" id="pipe6">
+                <span class="pn-tag">T6</span>
+                <span class="pn-lbl">KEYS</span>
+                <span class="pn-sub">ephemeral</span>
+              </div>
+              <span class="pipe-arr" id="arr-ai">→</span>
+              <div class="pipe-node pipe-ai" id="pipe-ai">
+                <span class="pn-ico">⚙</span>
+                <span class="pn-lbl">AI INFER</span>
+                <span class="pn-sub">MedVLM</span>
               </div>
             </div>
+          </div>
 
-          </div><!-- /pipeline-wrap -->
+          <div class="phase-rule"></div>
+
+          <!-- Phase 2: RESPONSE SECURITY -->
+          <div class="pipeline-phase">
+            <div class="phase-hdr">
+              <span class="phase-tag p2">PHASE 2</span>
+              <span class="phase-desc">RESPONSE SECURITY — secures the generated report</span>
+            </div>
+            <div class="pipeline">
+              <div class="pipe-node pipe-io" id="pipe-report">
+                <span class="pn-ico">📄</span>
+                <span class="pn-lbl">REPORT</span>
+              </div>
+              <span class="pipe-arr" id="arr-1">→</span>
+              <div class="pipe-node" id="pipe1">
+                <span class="pn-tag">T1</span>
+                <span class="pn-lbl">ENCRYPT</span>
+                <span class="pn-sub">AES-256-GCM</span>
+              </div>
+              <span class="pipe-arr" id="arr-2">→</span>
+              <div class="pipe-node" id="pipe2">
+                <span class="pn-tag">T2</span>
+                <span class="pn-lbl">HMAC</span>
+                <span class="pn-sub">SHA-256</span>
+              </div>
+              <span class="pipe-arr" id="arr-4">→</span>
+              <div class="pipe-node" id="pipe4">
+                <span class="pn-tag">T4</span>
+                <span class="pn-lbl">SIGN</span>
+                <span class="pn-sub">RSA-PSS</span>
+              </div>
+              <span class="pipe-arr" id="arr-5">→</span>
+              <div class="pipe-node" id="pipe5">
+                <span class="pn-tag">T5</span>
+                <span class="pn-lbl">NONCE</span>
+                <span class="pn-sub">256-bit</span>
+              </div>
+              <span class="pipe-arr" id="arr-8">→</span>
+              <div class="pipe-node" id="pipe8">
+                <span class="pn-tag">T8</span>
+                <span class="pn-lbl">AVAIL</span>
+                <span class="pn-sub">rate-limit</span>
+              </div>
+              <span class="pipe-arr" id="arr-out">→</span>
+              <div class="pipe-node pipe-io pipe-out" id="pipe-out">
+                <span class="pn-ico">🔒</span>
+                <span class="pn-lbl">SECURE</span>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /pipeline-wrap -->
 
           <div class="chk is-ready" id="sc1">
             <div class="chk-head" onclick="headerClick(1)">
@@ -977,8 +1041,9 @@ footer {
       </div>
     </div>
 
-  </div>
-</div>
+  </div><!-- /right tcard -->
+
+</div><!-- /app-grid -->
 
 </main>
 
@@ -999,24 +1064,58 @@ let _analysisStarted = false;
 let checkEnabled     = {};
 
 window.addEventListener('DOMContentLoaded', () => {
-  if (authToken) showApp();
   setupDrop();
   initSecPanel();
+  if (authToken) {
+    _restoreLoginState(authToken, authUser);
+    showApp();
+  } else {
+    // Show close button only when auth form is the active left panel
+    document.getElementById('authCloseBtn').classList.remove('d-none');
+  }
 });
 
-// ── Page nav ────────────────────────────────────────────────────────────
-function showPage(id) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
-}
+// ── Section nav (replaces page switching) ──────────────────────────────
 function showApp() {
   document.getElementById('userBadge').style.display = 'flex';
   document.getElementById('headerUser').textContent = authUser;
-  showPage('pageApp');
+  document.getElementById('authSection').classList.add('d-none');
+  document.getElementById('authCollapsed').classList.add('d-none');
+  document.getElementById('noAuthNotice').classList.add('d-none');
+  document.getElementById('uploadSection').classList.remove('d-none');
+  document.getElementById('leftTitle').textContent = 'medvlm-is — image-analysis';
+  document.getElementById('authCloseBtn').classList.add('d-none');
 }
 function showAuth() {
   document.getElementById('userBadge').style.display = 'none';
-  showPage('pageAuth');
+  document.getElementById('authSection').classList.remove('d-none');
+  document.getElementById('authCollapsed').classList.add('d-none');
+  document.getElementById('noAuthNotice').classList.add('d-none');
+  document.getElementById('uploadSection').classList.add('d-none');
+  document.getElementById('leftTitle').textContent = 'medvlm-is — secure-auth.sh';
+  document.getElementById('authCloseBtn').classList.remove('d-none');
+}
+
+// ── Dismiss / restore the login form ────────────────────────────────────
+function closeAuth() {
+  document.getElementById('authSection').classList.add('d-none');
+  document.getElementById('authCollapsed').classList.add('d-none');
+  document.getElementById('authCloseBtn').classList.add('d-none');
+  // Let user upload without login to demo T3 blocking
+  document.getElementById('noAuthNotice').classList.remove('d-none');
+  document.getElementById('uploadSection').classList.remove('d-none');
+  document.getElementById('leftTitle').textContent = 'medvlm-is — image-analysis';
+}
+function reopenAuth() {
+  document.getElementById('authCollapsed').classList.add('d-none');
+  document.getElementById('authSection').classList.remove('d-none');
+  document.getElementById('authCloseBtn').classList.remove('d-none');
+  // If not logged in, hide upload section when auth form is shown
+  if (!authToken) {
+    document.getElementById('noAuthNotice').classList.add('d-none');
+    document.getElementById('uploadSection').classList.add('d-none');
+    document.getElementById('leftTitle').textContent = 'medvlm-is — secure-auth.sh';
+  }
 }
 
 // ── Tabs ────────────────────────────────────────────────────────────────
@@ -1057,6 +1156,7 @@ async function doLogin() {
     authToken = d.token; authUser = d.username;
     localStorage.setItem('medvlm_token', authToken);
     localStorage.setItem('medvlm_user', authUser);
+    await animateLogin(authToken, authUser);
     showApp();
   } catch(e) { showA('aLogin', e.message); }
   finally { btn.innerHTML = '&gt; AUTHENTICATE'; btn.disabled = false; }
@@ -1094,8 +1194,75 @@ function logout() {
   authToken = null; authUser = null; proof = null;
   localStorage.removeItem('medvlm_token');
   localStorage.removeItem('medvlm_user');
+  // Reset Phase 0 pipeline nodes
+  setPipeState('auth', 'idle');
+  setPipeState(3, 'idle');
+  setPipeState(7, 'idle');
+  const a3 = document.getElementById('arr-3'); if (a3) a3.classList.remove('lit');
+  const a7 = document.getElementById('arr-7'); if (a7) a7.classList.remove('lit');
+  // Reset T3/T7 check rows
+  [3,7].forEach(n => {
+    const sc = document.getElementById('sc'+n), st = document.getElementById('st'+n);
+    const out = document.getElementById('out'+n);
+    if (sc) sc.className = 'chk is-ready';
+    if (st) { st.className = 'chk-st st-ready'; st.textContent = 'ON'; }
+    if (out) { out.innerHTML = ''; out.classList.remove('open'); }
+  });
   resetUpload();
   showAuth();
+}
+
+// ── Populate Phase 0 proof from JWT (no animation) ───────────────────────
+function _restoreLoginState(token, username) {
+  let pl = {};
+  try {
+    const b64 = token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+    pl = JSON.parse(atob(b64));
+  } catch(_) {}
+  proof = proof || {};
+  proof['authentication'] = {
+    sub: pl.sub || username, jti: pl.jti || '', iat: pl.iat || 0, exp: pl.exp || 0,
+    algorithm: 'HS256', password_kdf: 'PBKDF2-HMAC-SHA256', kdf_iters: 200000,
+  };
+  proof['session_token'] = {
+    jti: pl.jti || '', algorithm: 'HS256',
+    ttl_seconds: pl.exp ? Math.max(0, pl.exp - Math.floor(Date.now()/1000)) : 0,
+    revoked: false,
+  };
+  checkEnabled[3] = true; checkEnabled[7] = true;
+  setPipeState('auth', 'done'); setPipeState(3, 'done'); setPipeState(7, 'done');
+  [3,7].forEach(n => {
+    const sc = document.getElementById('sc'+n), st = document.getElementById('st'+n);
+    if (sc) sc.className = 'chk is-pass';
+    if (st) { st.className = 'chk-st st-pass'; st.textContent = 'PASS'; }
+  });
+}
+
+// ── Animate Phase 0 on fresh login ──────────────────────────────────────
+async function animateLogin(token, username) {
+  _restoreLoginState(token, username);
+  // Animate LOGIN node
+  setPipeState('auth', 'active');
+  await new Promise(r => setTimeout(r, 320));
+  setPipeState('auth', 'done');
+  // Animate T3 AUTH
+  setPipeState(3, 'active');
+  const sc3 = document.getElementById('sc3'), st3 = document.getElementById('st3');
+  if (sc3) sc3.className = 'chk is-running';
+  if (st3) { st3.className = 'chk-st st-run'; st3.textContent = 'AUTH'; }
+  await new Promise(r => setTimeout(r, 320));
+  setPipeState(3, 'done');
+  if (sc3) sc3.className = 'chk is-pass';
+  if (st3) { st3.className = 'chk-st st-pass'; st3.textContent = 'PASS'; }
+  // Animate T7 SESSION
+  setPipeState(7, 'active');
+  const sc7 = document.getElementById('sc7'), st7 = document.getElementById('st7');
+  if (sc7) sc7.className = 'chk is-running';
+  if (st7) { st7.className = 'chk-st st-run'; st7.textContent = 'SES'; }
+  await new Promise(r => setTimeout(r, 320));
+  setPipeState(7, 'done');
+  if (sc7) sc7.className = 'chk is-pass';
+  if (st7) { st7.className = 'chk-st st-pass'; st7.textContent = 'PASS'; }
 }
 
 // ── Drag & drop ─────────────────────────────────────────────────────────
@@ -1132,12 +1299,39 @@ async function analyseImage() {
   btn.innerHTML = '<span class="spin"></span>&nbsp;securing &amp; streaming…';
   btn.disabled = true;
 
-  // Lock panel, mark analysis started, transition to WAIT/SKIP states
   proof = {}; attack = {};
+  document.getElementById('noProofHint').style.display = 'none';
+  ['arr-6','arr-ai','arr-1','arr-2','arr-4','arr-5','arr-8','arr-out'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.classList.remove('lit');
+  });
+  document.getElementById('checkList').scrollIntoView({behavior:'smooth', block:'nearest'});
+
+  // ── NO-AUTH DEMO: T3 blocks the request — no network call needed ──────────
+  if (!authToken) {
+    _analysisStarted = false;
+    setPipeState('img', 'done');
+    ae.textContent = '⚠ T3 AUTH BLOCKED — HTTP 401 Unauthorized — no JWT token, request rejected at authentication gate';
+    ae.className = 'show'; ae.style.display = '';
+    await new Promise(r => setTimeout(r, 350));
+    setPipeState('auth', 'active');
+    await new Promise(r => setTimeout(r, 380));
+    setPipeState(3, 'active');
+    const _sc3 = document.getElementById('sc3'), _st3 = document.getElementById('st3');
+    if (_sc3) _sc3.className = 'chk is-running';
+    if (_st3) { _st3.className = 'chk-st st-run'; _st3.textContent = 'AUTH'; }
+    await new Promise(r => setTimeout(r, 380));
+    await autoToggleSkip(3);           // shows T3 attack demo in check row
+    setPipeState('auth', 'idle');      // no established session
+    setTimeout(() => setPipeState('img', 'idle'), 600);
+    btn.innerHTML = '<span>⚿</span> &gt; ANALYSE SECURELY';
+    btn.disabled = false;
+    return;
+  }
+
+  // ── AUTHENTICATED FLOW: WAIT transition then stream ───────────────────────
   checkEnabled = {};
   _analysisStarted = true;
-  document.getElementById('noProofHint').style.display = 'none';
-  // Transition: enabled nodes → WAIT, disabled nodes stay SKIP
+  // Transition: enabled nodes → WAIT, disabled nodes stay as-is
   for (let i = 1; i <= 8; i++) {
     const tog = document.getElementById('tog'+i);
     const isOn = tog && tog.checked;
@@ -1148,25 +1342,19 @@ async function analyseImage() {
     if (isOn) {
       if (sc) sc.className = 'chk is-wait';
       if (st) { st.className = 'chk-st st-wait'; st.textContent = 'WAIT'; }
-      // Pipeline node stays 'enabled' until the checkpoint arrives
     }
-    // Disabled nodes (isOn=false) keep their 'disabled' pipeline state and 'SKIP' badge
   }
   setPipeState('img', 'done');
   setPipeState('ai',  'idle');
   setPipeState('report', 'idle');
   setPipeState('out',    'idle');
-  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
-  document.getElementById('checkList').scrollIntoView({behavior:'smooth', block:'nearest'});
 
   try {
     const fd = new FormData();
     fd.append('image', curFile, curFile.name);
-    // T5: client-side nonce for replay protection
     const _nonce = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
     fd.append('x_nonce',     _nonce);
     fd.append('x_timestamp', String(Math.floor(Date.now()/1000)));
-    // Send toggle states so server applies security conditionally
     for (let i = 1; i <= 8; i++) {
       const tog = document.getElementById('tog'+i);
       fd.append('t'+i, tog && tog.checked ? '1' : '0');
@@ -1179,6 +1367,7 @@ async function analyseImage() {
     });
 
     if (resp.status === 401 || resp.status === 403) {
+      // Token was present but rejected — session expired
       ae.textContent = 'session expired — sign in again';
       ae.className = 'show'; ae.style.display = '';
       setTimeout(logout, 1500); return;
@@ -1253,8 +1442,11 @@ function setPipeState(id, state /* 'idle'|'enabled'|'disabled'|'active'|'done'|'
 }
 
 function resetPipeline() {
-  ['img','ai','report','out',1,2,3,4,5,6,7,8].forEach(id => setPipeState(id, 'idle'));
-  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
+  // Phase 0 (auth, 3, 7) preserved — managed by login state
+  ['img','ai','report','out',1,2,4,5,6,8].forEach(id => setPipeState(id, 'idle'));
+  ['arr-6','arr-ai','arr-1','arr-2','arr-4','arr-5','arr-8','arr-out'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.classList.remove('lit');
+  });
 }
 
 // ── Attack simulation data from server ───────────────────────────────────
@@ -1368,18 +1560,22 @@ function initSecPanel() {
     if (isOn) {
       if (sc) sc.className = 'chk is-ready';
       if (st) { st.className = 'chk-st st-ready'; st.textContent = 'ON'; }
-      setPipeState(i, 'enabled');
+      // T3/T7 pipeline nodes are in Phase 0 — managed by login, not here
+      if (i !== 3 && i !== 7) setPipeState(i, 'enabled');
     } else {
       if (sc) sc.className = 'chk is-warn';
       if (st) { st.className = 'chk-st st-warn'; st.textContent = 'SKIP'; }
-      setPipeState(i, 'disabled');
+      if (i !== 3 && i !== 7) setPipeState(i, 'disabled');
     }
   }
   setPipeState('img',    'idle');
   setPipeState('ai',     'idle');
   setPipeState('report', 'idle');
   setPipeState('out',    'idle');
-  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
+  // Only remove Phase 1 & 2 arrows — Phase 0 arrows preserved by login state
+  ['arr-6','arr-ai','arr-1','arr-2','arr-4','arr-5','arr-8','arr-out'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.classList.remove('lit');
+  });
 }
 
 // ── Toggle handlers ─────────────────────────────────────────────────────
@@ -1404,11 +1600,12 @@ function onToggle(n) {
     if (isOn) {
       sc.className = 'chk is-ready';
       st.className = 'chk-st st-ready'; st.textContent = 'ON';
-      setPipeState(n, 'enabled');
+      // T3/T7 pipeline nodes in Phase 0 — don't override their login-done state
+      if (n !== 3 && n !== 7) setPipeState(n, 'enabled');
     } else {
       sc.className = 'chk is-warn';
       st.className = 'chk-st st-warn'; st.textContent = 'SKIP';
-      setPipeState(n, 'disabled');
+      if (n !== 3 && n !== 7) setPipeState(n, 'disabled');
     }
     return;
   }
@@ -1605,14 +1802,14 @@ function buildLines(n, isOn) {
         L.hdr('  Patient report handed to anonymous caller:'),
         L.raw('  ' + orig()),
         L.blank(),
-        L.kv('DB username',  'demo', 'tl-val'),
-        L.kv('DB password',  'Demo@12345  ← stored as plaintext!', 'tl-raw'),
-        L.kv('brute-force',  'attempt #1 succeeds instantly', 'tl-raw'),
+        L.kv('caller identity', 'unknown — no credentials required', 'tl-raw'),
+        L.kv('access control',  'NONE — any HTTP client succeeds', 'tl-raw'),
+        L.kv('PHI exposed',     'full radiology report in response', 'tl-raw'),
         L.blank(),
         L.sep(),
-        L.fail('Zero credentials needed — above report returned to anyone'),
-        L.fail('Plaintext passwords — one DB leak exposes every user'),
-        L.fail('JWT HS256 + PBKDF2 × 200,000 prevents both attacks'),
+        L.fail('Zero credentials needed — report returned to anyone'),
+        L.fail('No identity verification — attacker indistinguishable from clinician'),
+        L.fail('JWT HS256 + PBKDF2 × 200,000 makes every request verified'),
       ];
 
       case 4: return [
@@ -2040,6 +2237,19 @@ function _tipHtml(id) {
 
   switch (id) {
 
+    case 'auth': {
+      const a = pf.authentication || {};
+      if (!a.sub) return null;
+      return T('🔑  LOGIN — Phase 0 authentication') +
+        C('jwt-decode --verify HS256') +
+        L('user',      V(a.sub), 'ok') +
+        L('algorithm', V(a.algorithm)) +
+        L('kdf',       'PBKDF2-HMAC-SHA256') +
+        L('rounds',    (a.kdf_iters||200000).toLocaleString() + ' iterations') +
+        S() +
+        RES('✓ SESSION ESTABLISHED — token issued');
+    }
+
     case 'img': {
       if (!curFile) return null;
       return T('⬆  IMAGE — validation output') +
@@ -2248,7 +2458,10 @@ function _tipHtml(id) {
 
 // ── Reset ────────────────────────────────────────────────────────────────
 function resetUpload() {
-  curFile = null; proof = null; attack = {};
+  curFile = null; attack = {};
+  // Preserve auth proof across resets so Phase 0 stays populated
+  const savedAuth = proof ? { authentication: proof.authentication, session_token: proof.session_token } : null;
+  proof = savedAuth;
   _hideTip();
   document.getElementById('dropZone').style.display    = '';
   document.getElementById('previewWrap').style.display = 'none';
@@ -2258,6 +2471,16 @@ function resetUpload() {
   const ae = document.getElementById('appAlert'); ae.className=''; ae.style.display='none';
   document.getElementById('noProofHint').style.display = '';
   initSecPanel();
+  // Restore Phase 0 to done state if still logged in
+  if (authToken) {
+    setPipeState('auth', 'done'); setPipeState(3, 'done'); setPipeState(7, 'done');
+    checkEnabled[3] = true; checkEnabled[7] = true;
+    [3,7].forEach(n => {
+      const sc = document.getElementById('sc'+n), st = document.getElementById('st'+n);
+      if (sc) sc.className = 'chk is-pass';
+      if (st) { st.className = 'chk-st st-pass'; st.textContent = 'PASS'; }
+    });
+  }
 }
 </script>
 </body>

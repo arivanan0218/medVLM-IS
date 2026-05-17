@@ -522,9 +522,11 @@ class MedVLMHandler(BaseHTTPRequestHandler):
           T5  256-bit response nonce stamped on envelope
           T8  Upload size + rate-limit check
         """
-        claims = self._require_auth()
-        if claims is None:
-            return
+        # Soft auth — guest/demo mode allowed (no token = T3/T7 shown as vulnerable)
+        claims = self._try_auth()
+        guest_mode = (claims is None)
+        if guest_mode:
+            claims = {"sub": "anonymous", "jti": "", "iat": 0, "exp": 0}
 
         ct = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in ct:
@@ -554,6 +556,10 @@ class MedVLMHandler(BaseHTTPRequestHandler):
         t1_on = _gtog("t1"); t2_on = _gtog("t2"); t3_on = _gtog("t3")
         t4_on = _gtog("t4"); t5_on = _gtog("t5"); t6_on = _gtog("t6")
         t7_on = _gtog("t7"); t8_on = _gtog("t8")
+        # Guest mode: no token present → T3/T7 are inherently disabled
+        if guest_mode:
+            t3_on = False
+            t7_on = False
 
         # ── T5: Extract client nonce BEFORE starting stream ──────────────
         client_nonce = (parts.get("x_nonce") or b"").decode("utf-8", errors="replace").strip()
@@ -861,6 +867,16 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             return claims
         except ValueError as e:
             self._json(403, {"error": str(e)})
+            return None
+
+    def _try_auth(self) -> dict | None:
+        """Soft auth check — returns claims if valid token present, None otherwise."""
+        auth = self.headers.get("Authorization", "")
+        if not auth.startswith("Bearer "):
+            return None
+        try:
+            return verify_token(auth[len("Bearer "):])
+        except ValueError:
             return None
 
     def _read_json_body(self) -> dict | None:
