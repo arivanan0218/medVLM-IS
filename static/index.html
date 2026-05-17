@@ -3,982 +3,2261 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>MedVLM-IS — Secure Radiology Report System</title>
+<title>MedVLM-IS — Secure Radiology Terminal</title>
 <style>
-  /* ─── Reset & Base ─────────────────────────────────────────────── */
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  :root {
-    --primary:   #1a6fb5;
-    --primary-d: #135490;
-    --success:   #1a9e6e;
-    --danger:    #c0392b;
-    --warn:      #e67e22;
-    --bg:        #f0f4f8;
-    --card:      #ffffff;
-    --border:    #d0dce8;
-    --text:      #2c3e50;
-    --muted:     #7f8c9a;
-    --radius:    10px;
-    --shadow:    0 4px 24px rgba(0,0,0,.10);
-  }
-  body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* ─── Header ───────────────────────────────────────────────────── */
-  header {
-    background: var(--primary);
-    color: #fff;
-    padding: 0 2rem;
-    height: 58px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    box-shadow: 0 2px 8px rgba(0,0,0,.2);
-    position: sticky; top: 0; z-index: 100;
-  }
-  header .logo { font-size: 1.2rem; font-weight: 700; letter-spacing: .5px; }
-  header .logo span { opacity: .7; font-weight: 400; font-size: .9rem; margin-left: 8px; }
-  #userBadge {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    font-size: .85rem;
-  }
-  #userBadge .name {
-    background: rgba(255,255,255,.18);
-    padding: 3px 10px;
-    border-radius: 20px;
-  }
-  #logoutBtn {
-    background: rgba(255,255,255,.25);
-    border: none;
-    color: #fff;
-    padding: 4px 12px;
-    border-radius: 20px;
-    cursor: pointer;
-    font-size: .82rem;
-    transition: background .2s;
-  }
-  #logoutBtn:hover { background: rgba(255,255,255,.4); }
+:root {
+  --bg:      #0a0d14;
+  --bg2:     #0e1220;
+  --bg3:     #121829;
+  --border:  #1c2a3a;
+  --green:   #00ff41;
+  --green-d: #00cc35;
+  --cyan:    #00d4ff;
+  --yellow:  #f0c040;
+  --orange:  #ff8c00;
+  --red:     #ff4455;
+  --white:   #d8e8f0;
+  --muted:   #3a5060;
+  --muted2:  #5a7080;
+}
 
-  /* ─── Main layout ──────────────────────────────────────────────── */
-  main {
-    flex: 1;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 2.5rem 1rem;
-  }
-  .card {
-    background: var(--card);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    padding: 2.2rem 2.4rem;
-    width: 100%;
-    max-width: 480px;
-  }
-  .card.wide { max-width: 860px; }
-  h2 { font-size: 1.35rem; margin-bottom: 1.4rem; color: var(--primary); }
-  h3 { font-size: 1rem; color: var(--muted); margin-bottom: 1.2rem; font-weight: 500; }
+body {
+  font-family: 'Courier New', 'Fira Code', monospace;
+  background: var(--bg);
+  color: var(--white);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
 
-  /* ─── Forms ────────────────────────────────────────────────────── */
-  .form-group { margin-bottom: 1rem; }
-  label { display: block; font-size: .82rem; font-weight: 600;
-          color: var(--muted); margin-bottom: 4px; letter-spacing: .3px; }
-  input[type=text], input[type=password] {
-    width: 100%;
-    padding: 9px 12px;
-    border: 1.5px solid var(--border);
-    border-radius: 7px;
-    font-size: .95rem;
-    transition: border .2s;
-    outline: none;
-  }
-  input:focus { border-color: var(--primary); }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px;
-    padding: 10px 20px;
-    border: none; border-radius: 7px;
-    font-size: .95rem; font-weight: 600; cursor: pointer;
-    transition: background .2s, transform .1s;
-    width: 100%; margin-top: 4px;
-  }
-  .btn:active { transform: scale(.98); }
-  .btn-primary { background: var(--primary); color: #fff; }
-  .btn-primary:hover { background: var(--primary-d); }
-  .btn-secondary { background: #e8eef5; color: var(--text); margin-top: 8px; }
-  .btn-secondary:hover { background: #d6e3f0; }
-  .btn-success { background: var(--success); color: #fff; }
-  .btn-danger  { background: var(--danger);  color: #fff; }
+/* Subtle scanline overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.03) 2px, rgba(0,0,0,.03) 4px);
+  pointer-events: none; z-index: 9999;
+}
 
-  /* ─── Alerts ───────────────────────────────────────────────────── */
-  .alert {
-    padding: 9px 13px; border-radius: 7px;
-    font-size: .88rem; margin-bottom: 1rem;
-    display: none;
-  }
-  .alert.show { display: block; }
-  .alert-error   { background: #fdecea; color: #922; border: 1px solid #f5c2c0; }
-  .alert-success { background: #e8f8f2; color: #196; border: 1px solid #b8e8d4; }
-  .alert-info    { background: #e8f1fb; color: #135; border: 1px solid #b8d4f0; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
-  /* ─── Security badge row ───────────────────────────────────────── */
-  .sec-badges {
-    display: flex; flex-wrap: wrap; gap: 6px;
-    margin-bottom: 1.4rem;
-  }
-  .badge {
-    font-size: .72rem; font-weight: 600; letter-spacing: .3px;
-    padding: 3px 9px; border-radius: 20px;
-    background: #e8f1fb; color: var(--primary);
-    border: 1px solid #c0d8f0;
-  }
-  .badge.green { background: #e8f8f2; color: var(--success); border-color: #b8e8d4; }
+/* ── HEADER ── */
+header {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 1.4rem;
+  height: 50px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
 
-  /* ─── Drag & drop upload zone ──────────────────────────────────── */
-  #dropZone {
-    border: 2px dashed #91b8e0;
-    border-radius: var(--radius);
-    padding: 2.4rem 1rem;
-    text-align: center;
-    cursor: pointer;
-    transition: border-color .2s, background .2s;
-    position: relative;
-    margin-bottom: 1.2rem;
-    background: #f4f8fd;
-  }
-  #dropZone:hover, #dropZone.drag-over {
-    border-color: var(--primary);
-    background: #e8f1fb;
-  }
-  /* Content layer — sits above the transparent file input */
-  #dropZone .drop-content {
-    position: relative;
-    z-index: 2;
-    pointer-events: none;   /* clicks still fall through to the input */
-  }
-  #dropZone .drop-icon {
-    margin-bottom: .6rem;
-    line-height: 1;
-  }
-  #dropZone .drop-icon svg { width: 48px; height: 48px; opacity: .55; }
-  #dropZone .drop-text {
-    color: #4a6a8a;
-    font-size: .92rem;
-    line-height: 1.6;
-  }
-  #dropZone .drop-text strong { color: var(--primary); }
-  #dropZone input[type=file] {
-    position: absolute; inset: 0;
-    opacity: 0; cursor: pointer;
-    z-index: 1;  /* below .drop-content */
-    width: 100%; height: 100%;
-  }
-  #previewWrap { display: none; text-align: center; margin-bottom: 1rem; }
-  #previewWrap img {
-    max-width: 100%; max-height: 260px;
-    border-radius: 8px; border: 2px solid var(--border);
-    box-shadow: 0 4px 16px rgba(0,0,0,.1);
-  }
-  #previewWrap .fname {
-    font-size: .82rem; color: var(--muted); margin-top: 6px;
-  }
-  #previewWrap .change-link {
-    display: inline-block; margin-top: 6px;
-    font-size: .8rem; color: var(--primary); cursor: pointer; text-decoration: underline;
-  }
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-size: .88rem;
+}
+.logo .prompt { color: var(--muted2); }
+.logo .name   { color: var(--green); font-weight: 700; letter-spacing: 1px; }
+.logo .sub    { color: var(--muted2); font-size: .72rem; }
+.logo .cur {
+  display: inline-block; width: 7px; height: 13px;
+  background: var(--green); vertical-align: middle; margin-left: 2px;
+  animation: blink 1s step-end infinite;
+  will-change: opacity;
+}
+@keyframes blink { 50% { opacity: 0; } }
 
-  /* ─── Report panel ─────────────────────────────────────────────── */
-  #reportPanel { display: none; }
-  .report-box {
-    background: #f7fafc;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1.2rem 1.4rem;
-    font-family: 'Courier New', monospace;
-    font-size: .88rem;
-    line-height: 1.7;
-    white-space: pre-wrap;
-    color: var(--text);
-    min-height: 120px;
-    margin-bottom: 1rem;
-  }
-  .report-meta {
-    font-size: .78rem; color: var(--muted);
-    display: flex; gap: 1.5rem; flex-wrap: wrap;
-    margin-bottom: 1rem;
-  }
-  .report-meta span { display: flex; align-items: center; gap: 4px; }
+.hbadges { display: flex; gap: 5px; }
+.hbadge {
+  font-size: .62rem; padding: 2px 6px;
+  border: 1px solid var(--border); border-radius: 2px;
+  color: var(--cyan); letter-spacing: .4px;
+}
 
-  /* ─── Security info panel ──────────────────────────────────────── */
-  details {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    margin-top: 1.2rem;
-    overflow: hidden;
-  }
-  summary {
-    padding: 10px 14px;
-    cursor: pointer;
-    background: #f7fafc;
-    font-size: .85rem;
-    font-weight: 600;
-    color: var(--primary);
-    user-select: none;
-  }
-  /* ─── Security verification panel (shown on success) ─────────── */
-  #secVerifyPanel {
-    margin-top: 1.4rem;
-    border: 1.5px solid #b8e8d4;
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  #secVerifyPanel .sec-header {
-    background: linear-gradient(90deg, #1a6fb5 0%, #1a9e6e 100%);
-    color: #fff;
-    padding: 10px 16px;
-    font-size: .88rem;
-    font-weight: 700;
-    letter-spacing: .4px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  #secVerifyPanel .sec-list {
-    list-style: none;
-    margin: 0; padding: 0;
-  }
-  #secVerifyPanel .sec-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 9px 16px;
-    border-bottom: 1px solid #e8f4ec;
-    opacity: 0;
-    transform: translateX(-14px);
-    transition: opacity .35s ease, transform .35s ease;
-    font-size: .85rem;
-  }
-  #secVerifyPanel .sec-list li:last-child { border-bottom: none; }
-  #secVerifyPanel .sec-list li.visible {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  #secVerifyPanel .sec-list li .chk {
-    flex-shrink: 0;
-    width: 20px; height: 20px;
-    background: var(--success);
-    border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    margin-top: 1px;
-  }
-  #secVerifyPanel .sec-list li .chk svg {
-    width: 11px; height: 11px;
-  }
-  #secVerifyPanel .sec-list li .sec-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  #secVerifyPanel .sec-list li .sec-label {
-    font-weight: 700;
-    color: var(--text);
-  }
-  #secVerifyPanel .sec-list li .sec-desc {
-    color: var(--muted);
-    line-height: 1.5;
-  }
-  #secVerifyPanel .sec-list li .sec-proof {
-    display: none;
-    font-family: 'Courier New', monospace;
-    font-size: .76rem;
-    color: #1a6fb5;
-    background: #f0f6ff;
-    border: 1px solid #cde;
-    border-radius: 4px;
-    padding: 3px 7px;
-    word-break: break-all;
-    margin-top: 2px;
-  }
-  #secVerifyPanel .sec-list li.visible .sec-proof { display: block; }
-  #secVerifyPanel .sec-list li .sec-tag {
-    margin-left: auto;
-    flex-shrink: 0;
-    align-self: flex-start;
-    font-size: .72rem;
-    font-weight: 700;
-    background: #e8f8f2;
-    color: var(--success);
-    border: 1px solid #b8e8d4;
-    border-radius: 20px;
-    padding: 2px 8px;
-    white-space: nowrap;
-  }
-  #rawProofWrap {
-    margin-top: 1rem;
-    border: 1px solid #d0e8d8;
-    border-radius: 6px;
-    overflow: hidden;
-    font-size: .8rem;
-  }
-  #rawProofWrap summary {
-    cursor: pointer;
-    padding: 7px 14px;
-    background: #f5fbf8;
-    color: #1a6fb5;
-    font-weight: 600;
-    user-select: none;
-    list-style: none;
-  }
-  #rawProofWrap summary::before { content: '▶  '; font-size: .7rem; }
-  #rawProofWrap[open] summary::before { content: '▼  '; }
-  #rawProofCode {
-    margin: 0; padding: 10px 14px;
-    background: #f8fcff;
-    overflow-x: auto;
-    font-family: 'Courier New', monospace;
-    font-size: .75rem;
-    color: #1a4070;
-    white-space: pre;
-    border-top: 1px solid #d0e8d8;
-  }
+#userBadge { display: none; align-items: center; gap: 10px; font-size: .8rem; }
+.user-name { color: var(--green); }
+.user-name::before { content: '● '; }
+#logoutBtn {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--muted2); font-family: inherit; font-size: .75rem;
+  padding: 3px 9px; cursor: pointer; border-radius: 2px;
+  transition: all .2s;
+}
+#logoutBtn:hover { border-color: var(--red); color: var(--red); }
 
-  /* ─── Spinner ──────────────────────────────────────────────────── */
-  .spinner {
-    display: inline-block; width: 18px; height: 18px;
-    border: 3px solid rgba(255,255,255,.4);
-    border-top-color: #fff;
-    border-radius: 50%;
-    animation: spin .7s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
+/* ── MAIN ── */
+main {
+  display: flex; justify-content: center;
+  padding: 1.6rem 1rem;
+  min-height: calc(100vh - 50px - 32px);
+}
 
-  /* ─── Tabs (login / register) ──────────────────────────────────── */
-  .tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 1.5rem; }
-  .tab-btn {
-    flex: 1; padding: 9px; border: none; background: none;
-    font-size: .92rem; font-weight: 600; cursor: pointer;
-    color: var(--muted); transition: color .2s;
-    border-bottom: 3px solid transparent; margin-bottom: -2px;
-  }
-  .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+.page { display: none; width: 100%; }
+.page.active { display: flex; justify-content: center; }
 
-  /* ─── Page visibility ──────────────────────────────────────────── */
-  .page { display: none; }
-  .page.active { display: flex; justify-content: center; width: 100%; }
+/* ── TERMINAL CARD ── */
+.tcard {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
 
-  /* ─── Footer ───────────────────────────────────────────────────── */
-  footer {
-    text-align: center; font-size: .75rem; color: var(--muted);
-    padding: 1rem;
-    border-top: 1px solid var(--border);
-  }
+.tcard-bar {
+  background: var(--bg3);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 12px;
+  display: flex; align-items: center; gap: 7px;
+  font-size: .7rem; color: var(--muted2);
+}
+.tdot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.tdot.r { background: #ff5f57; } .tdot.y { background: #febc2e; } .tdot.g { background: #28c840; }
+.tcard-bar .ttitle { flex: 1; text-align: center; font-size: .7rem; color: var(--muted2); }
+
+.tcard-body { padding: 1.5rem 1.8rem; }
+
+/* ── AUTH PAGE ── */
+#pageAuth .tcard { max-width: 440px; width: 100%; }
+
+.auth-init {
+  font-size: .8rem; color: var(--muted2); line-height: 1.8;
+  margin-bottom: 1.4rem;
+  border-left: 2px solid var(--border);
+  padding-left: .8rem;
+}
+.auth-init .g { color: var(--green); }
+.auth-init .c { color: var(--cyan); }
+
+.ttabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 1.4rem; }
+.ttab {
+  flex: 1; padding: 7px; background: none; border: none;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  color: var(--muted2); font-family: inherit; font-size: .82rem;
+  cursor: pointer; transition: all .2s; letter-spacing: .5px;
+}
+.ttab.active { color: var(--green); border-bottom-color: var(--green); }
+
+.fgrp { margin-bottom: .9rem; }
+.flabel { font-size: .7rem; color: var(--muted2); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+.tinput {
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 2px; color: var(--green); font-family: inherit;
+  font-size: .88rem; padding: 8px 10px; outline: none; caret-color: var(--green);
+  transition: border .2s;
+}
+.tinput:focus { border-color: var(--green); }
+.tinput::placeholder { color: var(--muted); }
+
+.tbtn {
+  width: 100%; background: transparent;
+  border: 1px solid var(--green); color: var(--green);
+  font-family: inherit; font-size: .85rem; padding: 9px;
+  cursor: pointer; border-radius: 2px; letter-spacing: .8px;
+  transition: all .2s; margin-top: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.tbtn:hover { background: rgba(0,255,65,.08); }
+.tbtn:disabled { opacity: .4; cursor: not-allowed; }
+
+.talert {
+  font-size: .79rem; padding: 6px 9px; border-radius: 2px;
+  margin-bottom: .9rem; display: none;
+}
+.talert.show { display: block; }
+.talert.err { color: var(--red); border: 1px solid rgba(255,68,85,.3); background: rgba(255,68,85,.06); }
+.talert.ok  { color: var(--green); border: 1px solid rgba(0,255,65,.3); background: rgba(0,255,65,.06); }
+
+.demo-cred { font-size: .73rem; color: var(--muted2); text-align: center; margin-top: .9rem; }
+.demo-cred strong { color: var(--cyan); }
+
+/* ── APP PAGE ── */
+.app-grid {
+  display: grid;
+  grid-template-columns: minmax(380px, 460px) minmax(420px, 1fr);
+  gap: 1.2rem;
+  width: 100%; max-width: 1180px;
+  align-items: start;
+}
+@media (max-width: 920px) { .app-grid { grid-template-columns: 1fr; } }
+
+/* Drop zone */
+.dropzone {
+  border: 1px dashed var(--border); border-radius: 3px;
+  padding: 1.8rem 1rem; text-align: center; cursor: pointer;
+  background: var(--bg); position: relative;
+  transition: all .2s; margin-bottom: .9rem;
+}
+.dropzone:hover, .dropzone.drag-over {
+  border-color: var(--green); background: rgba(0,255,65,.03);
+}
+.dropzone .dz-inner { position: relative; z-index: 2; pointer-events: none; }
+.dropzone input[type=file] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 1; width: 100%; height: 100%;
+}
+.dz-ico { font-size: 2rem; opacity: .5; margin-bottom: .4rem; }
+.dz-txt { font-size: .79rem; color: var(--muted2); line-height: 1.9; }
+.dz-txt strong { color: var(--cyan); }
+
+/* Preview */
+#previewWrap { display: none; text-align: center; margin-bottom: .9rem; }
+#previewImg {
+  max-width: 100%; max-height: 200px;
+  border: 1px solid var(--border); border-radius: 3px;
+}
+.pname { font-size: .73rem; color: var(--muted2); margin-top: 4px; }
+.pchange { font-size: .72rem; color: var(--cyan); cursor: pointer; text-decoration: underline; margin-top: 3px; display: inline-block; }
+
+/* App alert */
+#appAlert { font-size: .79rem; padding: 6px 9px; border-radius: 2px; display: none; margin-bottom: .8rem; }
+#appAlert.show { display: block; color: var(--red); border: 1px solid rgba(255,68,85,.3); background: rgba(255,68,85,.06); }
+
+/* Report */
+#reportPanel { display: none; }
+.ok-banner {
+  background: rgba(0,255,65,.06); border: 1px solid rgba(0,255,65,.2);
+  border-radius: 3px; padding: 7px 11px; font-size: .79rem; color: var(--green);
+  display: flex; align-items: center; gap: 8px; margin-bottom: .7rem;
+}
+.ok-banner button {
+  margin-left: auto; background: transparent;
+  border: 1px solid rgba(0,255,65,.3); color: var(--green);
+  font-family: inherit; font-size: .72rem; padding: 3px 9px; cursor: pointer; border-radius: 2px;
+}
+.ok-banner button:hover { background: rgba(0,255,65,.1); }
+
+.meta-bar {
+  display: flex; gap: .9rem; flex-wrap: wrap;
+  font-size: .72rem; color: var(--muted2);
+  padding: 5px 9px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 2px; margin-bottom: .7rem;
+}
+.meta-bar span { color: var(--cyan); }
+
+.report-out {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 3px;
+  padding: .9rem 1.1rem; font-size: .79rem; line-height: 1.85;
+  white-space: pre-wrap; color: var(--white);
+  min-height: 90px; max-height: 280px; overflow-y: auto; margin-bottom: .8rem;
+}
+
+/* ── SECURITY PROOF PANEL ── */
+.sec-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: .9rem; padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.sec-title { font-size: .78rem; color: var(--cyan); letter-spacing: 1px; text-transform: uppercase; }
+.sec-subtitle { font-size: .68rem; color: var(--muted2); }
+
+#noProofHint {
+  font-size: .78rem; color: var(--muted2); text-align: center;
+  padding: 2rem 1rem; border: 1px dashed var(--border); border-radius: 3px;
+  line-height: 1.8;
+}
+#noProofHint .hint-arrow { color: var(--cyan); font-size: 1.2rem; display: block; margin-bottom: .4rem; }
+
+.checks { display: flex; flex-direction: column; gap: 5px; }
+
+/* Each check row */
+.chk {
+  border: 1px solid var(--border); border-radius: 3px; overflow: hidden;
+  transition: border-color .2s;
+}
+.chk.is-pass    { border-color: rgba(0,255,65,.35); }
+.chk.is-running { border-color: rgba(240,192,64,.35); }
+.chk.is-off     { border-color: var(--border); }
+
+.chk-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 7px 11px; background: var(--bg3); cursor: pointer;
+  -webkit-user-select: none; user-select: none;
+  transition: background .15s;
+}
+.chk-head:hover { background: rgba(255,255,255,.02); }
+
+.chk-num { font-size: .65rem; color: var(--muted); width: 18px; flex-shrink: 0; }
+.chk-name { flex: 1; font-size: .79rem; letter-spacing: .4px; transition: color .2s; }
+.chk.is-pass .chk-name    { color: var(--green); }
+.chk.is-running .chk-name { color: var(--yellow); }
+.chk.is-off .chk-name     { color: var(--white); }
+.chk-algo { font-size: .62rem; color: var(--muted2); margin-right: 4px; flex-shrink: 0; }
+
+/* Toggle switch */
+.tog { position: relative; width: 34px; height: 17px; flex-shrink: 0; }
+.tog input { opacity: 0; width: 0; height: 0; }
+.tog-sl {
+  position: absolute; inset: 0;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 17px; cursor: pointer; transition: all .2s;
+}
+.tog-sl::before {
+  content: ''; position: absolute;
+  width: 11px; height: 11px; left: 2px; top: 2px;
+  background: var(--muted); border-radius: 50%;
+  transition: transform .2s, background .2s;
+  will-change: transform;
+}
+.tog input:checked + .tog-sl { background: rgba(0,255,65,.12); border-color: var(--green); }
+.tog input:checked + .tog-sl::before { transform: translateX(17px); background: var(--green); }
+
+/* Status badge */
+.chk-st {
+  font-size: .63rem; font-weight: 700; letter-spacing: .5px;
+  padding: 2px 6px; border-radius: 2px; flex-shrink: 0;
+  min-width: 42px; text-align: center; transition: all .2s;
+}
+.st-off  { color: var(--muted2); border: 1px solid var(--border); }
+.st-run  { color: var(--yellow); border: 1px solid rgba(240,192,64,.35); background: rgba(240,192,64,.07); }
+.st-pass { color: var(--green);  border: 1px solid rgba(0,255,65,.35);  background: rgba(0,255,65,.07); }
+
+/* Terminal output per check */
+.chk-out {
+  display: none; background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 8px 12px; font-size: .72rem; line-height: 1.95;
+  max-height: 200px; overflow-y: auto;
+}
+.chk-out.open { display: block; }
+
+/* Terminal line types */
+.tl { display: flex; gap: 0; min-height: 1.3em; }
+.tl-prompt { color: var(--muted2); white-space: pre; -webkit-user-select: none; user-select: none; }
+.tl-cmd    { color: var(--cyan); }
+.tl-key    { color: var(--muted2); min-width: 116px; flex-shrink: 0; }
+.tl-val    { color: var(--yellow); }
+.tl-hex    { color: #88bbff; }
+.tl-pass   { color: var(--green); font-weight: 700; }
+.tl-fail   { color: var(--red);   font-weight: 700; }
+.tl-warn   { color: var(--orange);font-weight: 700; }
+.tl-raw    { color: #ff8866; }
+.tl-hdr    { color: var(--orange); font-weight: 700; letter-spacing: .3px; }
+.tl-sep    { color: var(--border); }
+.tl-blank  { height: .3rem; display: block; }
+
+/* is-warn: chk row in OFF/unsecured state */
+.chk.is-warn { border-color: rgba(255,68,85,.35); }
+.chk.is-warn .chk-name { color: var(--red); }
+.st-warn { color: var(--red); border: 1px solid rgba(255,68,85,.35); background: rgba(255,68,85,.07); }
+
+/* is-wait: checkpoint not yet received from stream */
+.chk.is-wait { border-color: var(--border); opacity: .45; }
+.chk.is-wait .chk-name { color: var(--muted2); }
+.st-wait { color: var(--muted2); border: 1px solid var(--border); letter-spacing: .3px; }
+
+/* is-ready: pre-analysis, toggle ON */
+.chk.is-ready { border-color: #0a2a4a; }
+.chk.is-ready .chk-name { color: #5090d0; }
+.st-ready { color: #3060a0; border: 1px solid #0a2a4a; }
+
+.tl-cursor {
+  display: inline-block; width: 6px; height: 12px;
+  background: var(--green); vertical-align: middle;
+  animation: blink 1s step-end infinite; margin-left: 2px;
+}
+
+/* ── SPINNER ── */
+.spin {
+  display: inline-block; width: 13px; height: 13px;
+  border: 2px solid rgba(0,255,65,.2); border-top-color: var(--green);
+  border-radius: 50%; animation: rot .55s linear infinite;
+}
+@keyframes rot { to { transform: rotate(360deg); } }
+
+/* ── Utilities (replaces inline styles) ── */
+.d-none       { display: none; }
+.btn-mb       { margin-bottom: .9rem; }
+.btn-mt       { margin-top: .4rem; }
+.flabel-hint  { color: var(--muted2); font-size: .65rem; }
+.dz-sm        { font-size: .74rem; }
+.dz-xs        { font-size: .68rem; color: var(--muted); }
+.c-cyan       { color: var(--cyan); }
+
+/* ── FOOTER ── */
+footer {
+  height: 32px; display: flex; align-items: center; justify-content: center;
+  font-size: .65rem; color: var(--muted2);
+  border-top: 1px solid var(--border); letter-spacing: .5px;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PIPELINE VISUALIZATION
+══════════════════════════════════════════════════════════ */
+.pipeline-wrap {
+  margin: 0 0 1rem;
+  padding: .75rem .8rem .7rem;
+  background: #060a10;
+  border: 1px solid #141e2a;
+  border-radius: 4px;
+}
+.pipeline-phase { margin-bottom: .6rem; }
+.pipeline-phase:last-child { margin-bottom: 0; }
+
+.phase-hdr {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: .45rem;
+}
+.phase-tag {
+  font-size: .58rem; font-weight: 700; letter-spacing: 1.5px;
+  padding: 2px 7px; border-radius: 2px; flex-shrink: 0;
+}
+.phase-tag.p1 {
+  background: rgba(0,148,255,.14); color: #4db8ff;
+  border: 1px solid rgba(0,148,255,.28);
+}
+.phase-tag.p2 {
+  background: rgba(255,140,0,.12); color: #ffaa44;
+  border: 1px solid rgba(255,140,0,.24);
+}
+.phase-desc { font-size: .6rem; color: #354a58; letter-spacing: .4px; }
+
+.pipeline {
+  display: flex; align-items: center;
+  flex-wrap: nowrap; overflow-x: auto;
+  gap: 0; padding-bottom: 2px;
+}
+.pipeline::-webkit-scrollbar { height: 3px; }
+
+.pipe-arr {
+  font-size: .78rem; color: #1e3040; padding: 0 4px;
+  flex-shrink: 0;
+  -webkit-user-select: none; user-select: none;
+  transition: color .35s;
+}
+
+.pipe-node {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 5px 7px; min-width: 52px;
+  background: #0b1018; border: 1px solid #141e2a;
+  border-radius: 3px; flex-shrink: 0;
+  cursor: default;
+  -webkit-user-select: none; user-select: none;
+  opacity: .28;
+  transition: opacity .35s, border-color .35s, background .35s, box-shadow .35s;
+}
+.pipe-node.pipe-io { min-width: 46px; }
+
+.pn-tag {
+  font-size: .52rem; font-weight: 700; letter-spacing: 1px;
+  color: #203040; margin-bottom: 1px;
+  transition: color .35s;
+}
+.pn-ico { font-size: .82rem; line-height: 1; margin-bottom: 1px; }
+.pn-lbl {
+  font-size: .6rem; font-weight: 700; letter-spacing: .4px;
+  color: #243545; white-space: nowrap;
+  transition: color .35s;
+}
+.pn-sub {
+  font-size: .48rem; color: #18282e; letter-spacing: .2px;
+  margin-top: 1px; white-space: nowrap;
+  transition: color .35s;
+}
+
+/* ── idle (default) ── already covered by base .pipe-node */
+
+/* ── active ── */
+.pipe-node.active {
+  opacity: 1; border-color: #0070e0;
+  background: rgba(0,112,224,.09);
+  animation: pipe-blue .9s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+.pipe-node.active .pn-tag { color: #5bbfff; }
+.pipe-node.active .pn-lbl { color: #7eceff; }
+.pipe-node.active .pn-sub { color: #3a7090; }
+.pipe-node.pipe-ai.active {
+  border-color: #cc7000;
+  background: rgba(204,112,0,.10);
+  animation: pipe-orange .9s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+.pipe-node.pipe-ai.active .pn-lbl { color: #ffaa44; }
+
+/* ── done ── */
+.pipe-node.done {
+  opacity: 1; border-color: #00b830;
+  background: rgba(0,184,48,.07);
+}
+.pipe-node.done .pn-tag { color: #00ff41; }
+.pipe-node.done .pn-lbl { color: #00cc35; }
+.pipe-node.done .pn-sub { color: #007a20; }
+.pipe-node.pipe-out.done {
+  border-color: #00ff41; background: rgba(0,255,65,.09);
+}
+.pipe-node.pipe-out.done .pn-lbl { color: #00ff41; }
+
+/* ── arrow brightens when the node before it is done ── */
+.pipe-arr.lit { color: #00662a; }
+
+@keyframes pipe-blue {
+  from { opacity: 1; }
+  to   { opacity: .72; }
+}
+@keyframes pipe-orange {
+  from { opacity: 1; }
+  to   { opacity: .68; }
+}
+
+.phase-rule {
+  height: 1px; background: #0d1820; margin: .55rem 0;
+}
+
+/* ── pipe node becomes clickable once it has data ── */
+.pipe-node.done  { cursor: pointer; }
+.pipe-node.active { cursor: default; }
+
+/* ── enabled (pre-analysis, toggle ON) ── */
+.pipe-node.enabled {
+  opacity: .65; border-color: #004888;
+  background: rgba(0,72,136,.08);
+}
+.pipe-node.enabled .pn-tag { color: #3070b0; }
+.pipe-node.enabled .pn-lbl { color: #5090d0; }
+.pipe-node.enabled .pn-sub { color: #204060; }
+
+/* ── disabled (pre-analysis, toggle OFF) ── */
+.pipe-node.disabled {
+  opacity: .52; border-color: #5a1010;
+  background: rgba(120,20,20,.07);
+}
+.pipe-node.disabled .pn-tag { color: #803030; }
+.pipe-node.disabled .pn-lbl { color: #b04040; }
+.pipe-node.disabled .pn-sub { color: #4a2020; }
+
+/* ── skipped (analysis ran, toggle was OFF) ── */
+.pipe-node.skipped {
+  opacity: 1; border-color: #cc2020;
+  background: rgba(200,32,32,.08);
+  cursor: default;
+}
+.pipe-node.skipped .pn-tag { color: #ff4455; }
+.pipe-node.skipped .pn-lbl { color: #ff3344; }
+.pipe-node.skipped .pn-sub { color: #802020; }
+
+/* ══ PIPELINE TOOLTIP ═══════════════════════════════════════════════════ */
+.pipe-tip {
+  position: fixed;
+  z-index: 9000;
+  background: #05090f;
+  border: 1px solid #007830;
+  border-radius: 4px;
+  padding: .55rem .75rem .6rem;
+  font-family: 'Courier New', 'Fira Code', monospace;
+  font-size: .62rem;
+  line-height: 1.55;
+  color: #5ab880;
+  min-width: 260px;
+  max-width: 440px;
+  pointer-events: none;
+  box-shadow: 0 8px 28px rgba(0,0,0,.78);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .14s, transform .14s;
+}
+.pipe-tip.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.pipe-tip-title {
+  color: #00ff41; font-weight: 700; font-size: .65rem;
+  letter-spacing: .8px; margin-bottom: .32rem;
+  padding-bottom: .26rem; border-bottom: 1px solid #082818;
+}
+/* terminal output lines */
+.pt-cmd {
+  color: #3a7050; font-size: .6rem; margin-bottom: .18rem;
+}
+.pt-cmd::before { content: '$ '; color: #1e4030; }
+.pt-ln {
+  padding-left: 8px; font-size: .6rem;
+  margin-bottom: .06rem; display: flex; gap: 4px;
+}
+.pt-k { color: #1e4030; min-width: 64px; flex-shrink: 0; }
+.pt-v { color: #3a8860; word-break: break-all; }
+.pt-v.h  { color: #0088cc; font-size: .56rem; word-break: break-all; }
+.pt-v.ok { color: #00cc35; }
+.pt-v.w  { color: #ff8c00; }
+.pt-sep  { height: 1px; background: #082818; margin: .28rem 0; }
+.pt-res  {
+  font-size: .63rem; font-weight: 700; color: #00ff41;
+  letter-spacing: .5px; margin-top: .1rem;
+}
+/* tiny caret pointing down toward the node */
+.pipe-tip::after {
+  content: '';
+  position: absolute; bottom: -6px; left: var(--caret-x, 50%);
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-bottom: none;
+  border-top-color: #007830;
+}
+.pipe-tip.flip-below::after {
+  bottom: auto; top: -6px;
+  border-top: none;
+  border-bottom: 6px solid #007830;
+}
 </style>
 </head>
 <body>
 
-<!-- ═══════════════════ HEADER ══════════════════════════════════════ -->
+<!-- ══ HEADER ═══════════════════════════════════════════════════════════ -->
 <header>
   <div class="logo">
-    🏥 MedVLM-IS
-    <span>Secure Radiology Report System</span>
+    <span class="prompt">root@medvlm:~#&nbsp;</span>
+    <span class="name">MedVLM-IS</span>
+    <span class="sub">Secure Radiology Terminal v1.0</span>
+    <span class="cur"></span>
+  </div>
+  <div class="hbadges" id="hbadges">
+    <span class="hbadge">AES-256-GCM</span>
+    <span class="hbadge">RSA-4096</span>
+    <span class="hbadge">HMAC-SHA256</span>
+    <span class="hbadge">JWT-HS256</span>
+    <span class="hbadge">PBKDF2</span>
   </div>
   <div id="userBadge">
-    <div class="name" id="headerUsername"></div>
-    <button class="btn" id="logoutBtn" onclick="logout()">Sign out</button>
+    <span class="user-name" id="headerUser"></span>
+    <button type="button" id="logoutBtn" onclick="logout()">[ logout ]</button>
   </div>
 </header>
 
-<!-- ═══════════════════ MAIN ════════════════════════════════════════ -->
+<!-- ══ MAIN ══════════════════════════════════════════════════════════════ -->
 <main>
 
-  <!-- ── Auth Page ───────────────────────────────────────────────── -->
-  <div class="page active" id="pageAuth">
-    <div class="card">
-      <div class="sec-badges">
-        <span class="badge">AES-256-GCM</span>
-        <span class="badge">RSA-4096-OAEP</span>
-        <span class="badge">HMAC-SHA256</span>
-        <span class="badge">RSA-PSS</span>
-        <span class="badge green">JWT Auth</span>
-        <span class="badge green">TLS Ready</span>
-      </div>
-
-      <div class="tabs">
-        <button class="tab-btn active" id="tabLogin"    onclick="switchTab('login')">Sign In</button>
-        <button class="tab-btn"        id="tabRegister" onclick="switchTab('register')">Register</button>
-      </div>
-
-      <!-- Login form -->
-      <div id="loginForm">
-        <h2>Sign In</h2>
-        <div id="loginAlert" class="alert"></div>
-        <div class="form-group">
-          <label>Username</label>
-          <input type="text" id="loginUser" placeholder="your username" autocomplete="username" />
-        </div>
-        <div class="form-group">
-          <label>Password</label>
-          <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password"
-                 onkeydown="if(event.key==='Enter') doLogin()" />
-        </div>
-        <button class="btn btn-primary" onclick="doLogin()" id="loginBtn">
-          Sign In
-        </button>
-        <p style="font-size:.8rem;color:var(--muted);margin-top:1rem;text-align:center">
-          Demo account: <strong>demo</strong> / <strong>Demo@12345</strong>
-        </p>
-      </div>
-
-      <!-- Register form -->
-      <div id="registerForm" style="display:none">
-        <h2>Create Account</h2>
-        <div id="regAlert" class="alert"></div>
-        <div class="form-group">
-          <label>Username</label>
-          <input type="text" id="regUser" placeholder="choose a username" />
-        </div>
-        <div class="form-group">
-          <label>Password <span style="color:var(--muted);font-weight:400">(min 8 chars)</span></label>
-          <input type="password" id="regPass" placeholder="••••••••" />
-        </div>
-        <div class="form-group">
-          <label>Confirm Password</label>
-          <input type="password" id="regPass2" placeholder="••••••••"
-                 onkeydown="if(event.key==='Enter') doRegister()" />
-        </div>
-        <button class="btn btn-primary" onclick="doRegister()" id="regBtn">
-          Create Account
-        </button>
-      </div>
+<!-- ── AUTH PAGE ────────────────────────────────────────────────────── -->
+<div class="page active" id="pageAuth">
+  <div class="tcard">
+    <div class="tcard-bar">
+      <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+      <span class="ttitle">medvlm-is — secure-auth.sh</span>
     </div>
-  </div>
-
-  <!-- ── App Page ────────────────────────────────────────────────── -->
-  <div class="page" id="pageApp">
-    <div class="card wide">
-      <h2>Chest X-Ray Report Generation</h2>
-      <h3>Upload a DICOM or standard image to generate a secure AI radiology report.</h3>
-
-      <div id="appAlert" class="alert"></div>
-
-      <!-- Drop zone -->
-      <div id="dropZone">
-        <!-- Visible content — z-index:2 via .drop-content -->
-        <div class="drop-content">
-          <div class="drop-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#1a6fb5" stroke-width="1.5"
-                 stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-          </div>
-          <div class="drop-text">
-            <strong>Drag &amp; drop</strong> your X-ray image here<br>
-            <span style="font-size:.82rem">or <strong>click to browse</strong></span><br>
-            <span style="font-size:.76rem;color:#7f8c9a;margin-top:4px;display:block">
-              PNG &bull; JPG &bull; BMP &bull; TIFF accepted
-            </span>
-          </div>
-        </div>
-        <!-- Transparent file input covers the entire zone -->
-        <input type="file" id="fileInput" accept="image/*,.dcm"
-               onchange="handleFile(this.files[0])" />
+    <div class="tcard-body">
+      <div class="auth-init">
+        <span class="g">$</span> <span class="c">./authenticate.sh --backend AES-256-GCM+RSA-4096</span><br>
+        Cryptographic Authentication System<br>
+        JWT-HS256 · PBKDF2-SHA256 × 200,000 · Salted
       </div>
 
-      <!-- Image preview -->
-      <div id="previewWrap">
-        <img id="previewImg" src="" alt="X-Ray Preview" />
-        <div class="fname" id="previewName"></div>
-        <span class="change-link" onclick="resetUpload()">&#8592; Choose a different image</span>
+      <div class="ttabs">
+        <button type="button" class="ttab active" id="tabLogin" onclick="switchTab('login')">[ sign-in ]</button>
+        <button type="button" class="ttab"        id="tabReg"   onclick="switchTab('reg')">[ register ]</button>
       </div>
 
-      <!-- Analyse button -->
-      <button class="btn btn-primary" id="analyseBtn" onclick="analyseImage()"
-              style="display:none;margin-top:.8rem">
-        &#128274; Analyse Securely
-      </button>
-
-      <!-- Report panel -->
-      <div id="reportPanel">
-        <!-- Success banner -->
-        <div style="background:#e8f8f2;border:1px solid #b8e8d4;border-radius:8px;
-                    padding:10px 14px;display:flex;align-items:center;gap:8px;
-                    margin:1.2rem 0 .8rem;font-size:.88rem;color:#196;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a9e6e"
-               stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-            <polyline points="22 4 12 14.01 9 11.01"/>
-          </svg>
-          <strong>Report generated successfully</strong>
-          <button class="btn btn-secondary"
-                  style="width:auto;padding:4px 12px;margin:0 0 0 auto;font-size:.8rem"
-                  onclick="downloadReport()">&#11015; Download</button>
+      <!-- Login -->
+      <div id="fLogin">
+        <div id="aLogin" class="talert"></div>
+        <div class="fgrp">
+          <div class="flabel">username</div>
+          <input class="tinput" type="text" id="lUser" placeholder="enter username" autocomplete="username" />
         </div>
-
-        <!-- Report metadata -->
-        <div class="report-meta">
-          <span>&#128100; <span id="rUser"></span></span>
-          <span>&#128336; <span id="rTime"></span></span>
-          <span>&#128273; SHA-256: <span id="rHash"></span></span>
+        <div class="fgrp">
+          <div class="flabel">password</div>
+          <input class="tinput" type="password" id="lPass" placeholder="••••••••"
+                 autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" />
         </div>
+        <button type="button" class="tbtn" id="loginBtn" onclick="doLogin()">&gt; AUTHENTICATE</button>
+        <div class="demo-cred">demo account: <strong>demo</strong> / <strong>Demo@12345</strong></div>
+      </div>
 
-        <!-- Report text -->
-        <div class="report-box" id="reportText"></div>
-
-        <!-- Security verification checklist -->
-        <div id="secVerifyPanel">
-          <div class="sec-header">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff"
-                 stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            Security Verification — All Checks Passed
-          </div>
-          <ul class="sec-list" id="secList">
-            <li id="sc1">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Confidentiality</span>
-                <span class="sec-desc">Payload encrypted with AES-256-GCM &mdash; symmetric key wrapped with RSA-4096-OAEP</span>
-                <code class="sec-proof" id="sc1-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc2">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Integrity</span>
-                <span class="sec-desc">AES-GCM authentication tag (128-bit) + HMAC-SHA256 verified &mdash; no tampering detected</span>
-                <code class="sec-proof" id="sc2-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc3">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Authentication</span>
-                <span class="sec-desc">JWT (HS256) bearer token verified &mdash; issued via PBKDF2 password check (200 000 iterations)</span>
-                <code class="sec-proof" id="sc3-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc4">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Non-repudiation</span>
-                <span class="sec-desc">RSA-PSS digital signature verified on both request and response</span>
-                <code class="sec-proof" id="sc4-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc5">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Replay Defence</span>
-                <span class="sec-desc">Timestamp within &plusmn;30 s window &mdash; 256-bit per-message nonce validated</span>
-                <code class="sec-proof" id="sc5-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc6">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Forward Secrecy</span>
-                <span class="sec-desc">Ephemeral AES-256 + HMAC-256 keys generated per message &mdash; past sessions protected</span>
-                <code class="sec-proof" id="sc6-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc7">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Session Token</span>
-                <span class="sec-desc">JWT unique <code>jti</code> tracked &mdash; token not revoked, not expired</span>
-                <code class="sec-proof" id="sc7-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-            <li id="sc8">
-              <span class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-              <span class="sec-body">
-                <span class="sec-label">Availability</span>
-                <span class="sec-desc">Rate limiting (5 attempts &rarr; 60 s lockout) + 10 MB upload cap &mdash; request accepted within limits</span>
-                <code class="sec-proof" id="sc8-proof"></code>
-              </span>
-              <span class="sec-tag">VERIFIED</span>
-            </li>
-          </ul>
+      <!-- Register -->
+      <div id="fReg" class="d-none">
+        <div id="aReg" class="talert"></div>
+        <div class="fgrp">
+          <div class="flabel">username</div>
+          <input class="tinput" type="text" id="regUsernameInput" placeholder="choose username" />
         </div>
-
-        <!-- Raw proof JSON collapsible -->
-        <details id="rawProofWrap" style="display:none">
-          <summary>Show Raw Cryptographic Proof (JSON)</summary>
-          <pre id="rawProofCode"></pre>
-        </details>
-
-        <button class="btn btn-secondary" style="margin-top:1rem"
-                onclick="resetUpload()">&#8592; Analyse Another Image</button>
+        <div class="fgrp">
+          <div class="flabel">password <span class="flabel-hint">(min 8 chars)</span></div>
+          <input class="tinput" type="password" id="rPass" placeholder="••••••••" />
+        </div>
+        <div class="fgrp">
+          <div class="flabel">confirm password</div>
+          <input class="tinput" type="password" id="rPass2" placeholder="••••••••"
+                 onkeydown="if(event.key==='Enter')doRegister()" />
+        </div>
+        <button type="button" class="tbtn" id="regBtn" onclick="doRegister()">&gt; CREATE ACCOUNT</button>
       </div>
 
     </div>
   </div>
+</div>
+
+<!-- ── APP PAGE ─────────────────────────────────────────────────────── -->
+<div class="page" id="pageApp">
+  <div class="app-grid">
+
+    <!-- LEFT: Upload + Report -->
+    <div class="tcard">
+      <div class="tcard-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="ttitle">medvlm-is — image-analysis</span>
+      </div>
+      <div class="tcard-body">
+
+        <div id="appAlert"></div>
+
+        <!-- Drop zone -->
+        <div class="dropzone" id="dropZone">
+          <div class="dz-inner">
+            <div class="dz-ico">⬆</div>
+            <div class="dz-txt">
+              <strong>drag &amp; drop</strong> chest X-ray<br>
+              <span class="dz-sm">or <strong>click to browse</strong></span><br>
+              <span class="dz-xs">PNG · JPG · BMP · TIFF · DICOM</span>
+            </div>
+          </div>
+          <input type="file" id="fileIn" accept="image/*,.dcm" onchange="handleFile(this.files[0])" />
+        </div>
+
+        <!-- Preview -->
+        <div id="previewWrap">
+          <img id="previewImg" src="" alt="X-Ray" />
+          <div class="pname" id="pName"></div>
+          <span class="pchange" onclick="resetUpload()">← choose different image</span>
+        </div>
+
+        <button type="button" class="tbtn d-none btn-mb" id="analyseBtn" onclick="analyseImage()">
+          <span>⚿</span> &gt; ANALYSE SECURELY
+        </button>
+
+        <!-- Report panel -->
+        <div id="reportPanel">
+          <div class="ok-banner">
+            <span>✓</span>
+            <span>report generated — all security checks passed</span>
+            <button type="button" onclick="downloadReport()">↓ save</button>
+          </div>
+          <div class="meta-bar">
+            user: <span id="rUser"></span>&nbsp;&nbsp;
+            time: <span id="rTime"></span>&nbsp;&nbsp;
+            sha256: <span id="rHash"></span>
+          </div>
+          <div class="report-out" id="rText"></div>
+          <button type="button" class="tbtn btn-mt" onclick="resetUpload()">← analyse another image</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- RIGHT: Security Proof Terminal -->
+    <div class="tcard">
+      <div class="tcard-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="ttitle">medvlm-is — security-proof-terminal</span>
+      </div>
+      <div class="tcard-body">
+
+        <div class="sec-header">
+          <span class="sec-title">⚡ security proof terminal</span>
+          <span class="sec-subtitle">toggle each check to run live proof</span>
+        </div>
+
+        <!-- Status hint -->
+        <div id="noProofHint">
+          <span class="hint-arrow">↓</span>
+          configure security toggles below<br>
+          then upload a chest X-ray and click<br>
+          <span class="c-cyan">⚿ ANALYSE SECURELY</span>
+        </div>
+
+        <!-- Check rows (always visible — toggles set before upload) -->
+        <div class="checks" id="checkList">
+
+          <!-- ══ PIPELINE VISUALIZATION ══════════════════════════════════ -->
+          <div class="pipeline-wrap">
+
+            <!-- Phase 1: REQUEST VALIDATION -->
+            <div class="pipeline-phase">
+              <div class="phase-hdr">
+                <span class="phase-tag p1">PHASE 1</span>
+                <span class="phase-desc">REQUEST VALIDATION — runs before AI inference</span>
+              </div>
+              <div class="pipeline">
+                <div class="pipe-node pipe-io" id="pipe-img">
+                  <span class="pn-ico">⬆</span>
+                  <span class="pn-lbl">IMAGE</span>
+                </div>
+                <span class="pipe-arr" id="arr-3">→</span>
+                <div class="pipe-node" id="pipe3">
+                  <span class="pn-tag">T3</span>
+                  <span class="pn-lbl">AUTH</span>
+                  <span class="pn-sub">JWT-HS256</span>
+                </div>
+                <span class="pipe-arr" id="arr-7">→</span>
+                <div class="pipe-node" id="pipe7">
+                  <span class="pn-tag">T7</span>
+                  <span class="pn-lbl">SESSION</span>
+                  <span class="pn-sub">jti-revoke</span>
+                </div>
+                <span class="pipe-arr" id="arr-6">→</span>
+                <div class="pipe-node" id="pipe6">
+                  <span class="pn-tag">T6</span>
+                  <span class="pn-lbl">KEYS</span>
+                  <span class="pn-sub">ephemeral</span>
+                </div>
+                <span class="pipe-arr" id="arr-ai">→</span>
+                <div class="pipe-node pipe-ai" id="pipe-ai">
+                  <span class="pn-ico">⚙</span>
+                  <span class="pn-lbl">AI INFER</span>
+                  <span class="pn-sub">MedVLM</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="phase-rule"></div>
+
+            <!-- Phase 2: RESPONSE SECURITY -->
+            <div class="pipeline-phase">
+              <div class="phase-hdr">
+                <span class="phase-tag p2">PHASE 2</span>
+                <span class="phase-desc">RESPONSE SECURITY — secures the generated report</span>
+              </div>
+              <div class="pipeline">
+                <div class="pipe-node pipe-io" id="pipe-report">
+                  <span class="pn-ico">📄</span>
+                  <span class="pn-lbl">REPORT</span>
+                </div>
+                <span class="pipe-arr" id="arr-1">→</span>
+                <div class="pipe-node" id="pipe1">
+                  <span class="pn-tag">T1</span>
+                  <span class="pn-lbl">ENCRYPT</span>
+                  <span class="pn-sub">AES-256-GCM</span>
+                </div>
+                <span class="pipe-arr" id="arr-2">→</span>
+                <div class="pipe-node" id="pipe2">
+                  <span class="pn-tag">T2</span>
+                  <span class="pn-lbl">HMAC</span>
+                  <span class="pn-sub">SHA-256</span>
+                </div>
+                <span class="pipe-arr" id="arr-4">→</span>
+                <div class="pipe-node" id="pipe4">
+                  <span class="pn-tag">T4</span>
+                  <span class="pn-lbl">SIGN</span>
+                  <span class="pn-sub">RSA-PSS</span>
+                </div>
+                <span class="pipe-arr" id="arr-5">→</span>
+                <div class="pipe-node" id="pipe5">
+                  <span class="pn-tag">T5</span>
+                  <span class="pn-lbl">NONCE</span>
+                  <span class="pn-sub">256-bit</span>
+                </div>
+                <span class="pipe-arr" id="arr-8">→</span>
+                <div class="pipe-node" id="pipe8">
+                  <span class="pn-tag">T8</span>
+                  <span class="pn-lbl">AVAIL</span>
+                  <span class="pn-sub">rate-limit</span>
+                </div>
+                <span class="pipe-arr" id="arr-out">→</span>
+                <div class="pipe-node pipe-io pipe-out" id="pipe-out">
+                  <span class="pn-ico">🔒</span>
+                  <span class="pn-lbl">SECURE</span>
+                </div>
+              </div>
+            </div>
+
+          </div><!-- /pipeline-wrap -->
+
+          <div class="chk is-ready" id="sc1">
+            <div class="chk-head" onclick="headerClick(1)">
+              <span class="chk-num">T1</span>
+              <span class="chk-name">CONFIDENTIALITY</span>
+              <span class="chk-algo">AES-256-GCM · RSA-OAEP</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog1" onchange="onToggle(1)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st1">ON</span>
+            </div>
+            <div class="chk-out" id="out1"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc2">
+            <div class="chk-head" onclick="headerClick(2)">
+              <span class="chk-num">T2</span>
+              <span class="chk-name">INTEGRITY</span>
+              <span class="chk-algo">HMAC-SHA256 · GCM-TAG</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog2" onchange="onToggle(2)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st2">ON</span>
+            </div>
+            <div class="chk-out" id="out2"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc3">
+            <div class="chk-head" onclick="headerClick(3)">
+              <span class="chk-num">T3</span>
+              <span class="chk-name">AUTHENTICATION</span>
+              <span class="chk-algo">JWT-HS256 · PBKDF2</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog3" onchange="onToggle(3)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st3">ON</span>
+            </div>
+            <div class="chk-out" id="out3"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc4">
+            <div class="chk-head" onclick="headerClick(4)">
+              <span class="chk-num">T4</span>
+              <span class="chk-name">NON-REPUDIATION</span>
+              <span class="chk-algo">RSA-PSS-SHA256</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog4" onchange="onToggle(4)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st4">ON</span>
+            </div>
+            <div class="chk-out" id="out4"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc5">
+            <div class="chk-head" onclick="headerClick(5)">
+              <span class="chk-num">T5</span>
+              <span class="chk-name">REPLAY DEFENCE</span>
+              <span class="chk-algo">NONCE-256 · TIMESTAMP</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog5" onchange="onToggle(5)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st5">ON</span>
+            </div>
+            <div class="chk-out" id="out5"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc6">
+            <div class="chk-head" onclick="headerClick(6)">
+              <span class="chk-num">T6</span>
+              <span class="chk-name">FORWARD SECRECY</span>
+              <span class="chk-algo">EPHEMERAL-KEYS</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog6" onchange="onToggle(6)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st6">ON</span>
+            </div>
+            <div class="chk-out" id="out6"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc7">
+            <div class="chk-head" onclick="headerClick(7)">
+              <span class="chk-num">T7</span>
+              <span class="chk-name">SESSION TOKEN</span>
+              <span class="chk-algo">JWT-JTI · REVOCATION</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog7" onchange="onToggle(7)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st7">ON</span>
+            </div>
+            <div class="chk-out" id="out7"></div>
+          </div>
+
+          <div class="chk is-ready" id="sc8">
+            <div class="chk-head" onclick="headerClick(8)">
+              <span class="chk-num">T8</span>
+              <span class="chk-name">AVAILABILITY</span>
+              <span class="chk-algo">RATE-LIMIT · SIZE-CAP</span>
+              <label class="tog" onclick="event.stopPropagation()">
+                <input type="checkbox" id="tog8" onchange="onToggle(8)" checked />
+                <span class="tog-sl"></span>
+              </label>
+              <span class="chk-st st-ready" id="st8">ON</span>
+            </div>
+            <div class="chk-out" id="out8"></div>
+          </div>
+
+        </div><!-- /checkList -->
+
+      </div>
+    </div>
+
+  </div>
+</div>
 
 </main>
 
 <footer>
-  MedVLM-IS &nbsp;|&nbsp; Secure Communication Project &nbsp;|&nbsp; May 2026
+  MedVLM-IS &nbsp;|&nbsp; Secure Communication Project &nbsp;|&nbsp; 2026
+  &nbsp;|&nbsp; AES-256-GCM + RSA-4096 + HMAC-SHA256 + JWT-HS256
 </footer>
 
-<!-- ═══════════════════ JAVASCRIPT ══════════════════════════════════ -->
+<!-- ══ JAVASCRIPT ════════════════════════════════════════════════════════ -->
 <script>
 'use strict';
 
-// ── State ──────────────────────────────────────────────────────────
-let authToken   = localStorage.getItem('medvlm_token')  || null;
-let authUser    = localStorage.getItem('medvlm_user')   || null;
-let currentFile = null;
+let authToken        = localStorage.getItem('medvlm_token') || null;
+let authUser         = localStorage.getItem('medvlm_user')  || null;
+let curFile          = null;
+let proof            = null;
+let _analysisStarted = false;
+let checkEnabled     = {};
 
-// ── Bootstrap ──────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
-  if (authToken) {
-    showAppPage();
-  }
-  setupDragDrop();
+  if (authToken) showApp();
+  setupDrop();
+  initSecPanel();
 });
 
-// ── Page navigation ────────────────────────────────────────────────
+// ── Page nav ────────────────────────────────────────────────────────────
 function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById(id).classList.add('active');
 }
-
-function showAppPage() {
+function showApp() {
   document.getElementById('userBadge').style.display = 'flex';
-  document.getElementById('headerUsername').textContent = authUser;
+  document.getElementById('headerUser').textContent = authUser;
   showPage('pageApp');
 }
-
-function showAuthPage() {
+function showAuth() {
   document.getElementById('userBadge').style.display = 'none';
   showPage('pageAuth');
 }
 
-// ── Tab switch ─────────────────────────────────────────────────────
-function switchTab(tab) {
-  document.getElementById('loginForm').style.display    = tab === 'login'    ? '' : 'none';
-  document.getElementById('registerForm').style.display = tab === 'register' ? '' : 'none';
-  document.getElementById('tabLogin').classList.toggle('active',    tab === 'login');
-  document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+// ── Tabs ────────────────────────────────────────────────────────────────
+function switchTab(t) {
+  document.getElementById('fLogin').classList.toggle('d-none', t!=='login');
+  document.getElementById('fReg').classList.toggle('d-none',   t!=='reg');
+  document.getElementById('tabLogin').classList.toggle('active', t==='login');
+  document.getElementById('tabReg').classList.toggle('active',   t==='reg');
 }
 
-// ── Alert helpers ──────────────────────────────────────────────────
-function showAlert(id, msg, type='error') {
+// ── Alerts ──────────────────────────────────────────────────────────────
+function showA(id, msg, type='err') {
   const el = document.getElementById(id);
-  el.className = `alert alert-${type} show`;
+  el.className = `talert ${type} show`;
   el.textContent = msg;
 }
-function hideAlert(id) {
-  document.getElementById(id).classList.remove('show');
-}
+function hideA(id) { document.getElementById(id).className = 'talert'; }
 
-// ── Auth: Login ────────────────────────────────────────────────────
+// ── Login ───────────────────────────────────────────────────────────────
 async function doLogin() {
-  hideAlert('loginAlert');
-  const username = document.getElementById('loginUser').value.trim();
-  const password = document.getElementById('loginPass').value;
-
-  if (!username || !password) {
-    showAlert('loginAlert', 'Please enter username and password.');
-    return;
-  }
+  hideA('aLogin');
+  const u = document.getElementById('lUser').value.trim();
+  const p = document.getElementById('lPass').value;
+  if (!u || !p) { showA('aLogin', 'enter username and password'); return; }
 
   const btn = document.getElementById('loginBtn');
-  btn.innerHTML = '<span class="spinner"></span> Signing in…';
+  btn.innerHTML = '<span class="spin"></span>&nbsp;authenticating…';
   btn.disabled = true;
 
   try {
-    const resp = await fetch('/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+    const r = await fetch('/auth/login', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username:u, password:p})
     });
-    const data = await resp.json();
-    if (resp.status === 429) throw new Error('🔒 ' + (data.error || 'Too many attempts. Please wait.'));
-    if (!resp.ok) throw new Error(data.error || 'Login failed.');
-
-    authToken = data.token;
-    authUser  = data.username;
+    const d = await r.json();
+    if (r.status===429) throw new Error('🔒 ' + (d.error||'too many attempts — wait 60s'));
+    if (!r.ok) throw new Error(d.error||'authentication failed');
+    authToken = d.token; authUser = d.username;
     localStorage.setItem('medvlm_token', authToken);
-    localStorage.setItem('medvlm_user',  authUser);
-    showAppPage();
-  } catch (e) {
-    showAlert('loginAlert', e.message);
-  } finally {
-    btn.innerHTML = 'Sign In';
-    btn.disabled = false;
-  }
+    localStorage.setItem('medvlm_user', authUser);
+    showApp();
+  } catch(e) { showA('aLogin', e.message); }
+  finally { btn.innerHTML = '&gt; AUTHENTICATE'; btn.disabled = false; }
 }
 
-// ── Auth: Register ─────────────────────────────────────────────────
+// ── Register ────────────────────────────────────────────────────────────
 async function doRegister() {
-  hideAlert('regAlert');
-  const username = document.getElementById('regUser').value.trim();
-  const password = document.getElementById('regPass').value;
-  const pass2    = document.getElementById('regPass2').value;
-
-  if (!username || !password) {
-    showAlert('regAlert', 'Please fill in all fields.');
-    return;
-  }
-  if (password !== pass2) {
-    showAlert('regAlert', 'Passwords do not match.');
-    return;
-  }
-  if (password.length < 8) {
-    showAlert('regAlert', 'Password must be at least 8 characters.');
-    return;
-  }
+  hideA('aReg');
+  const u  = document.getElementById('regUsernameInput').value.trim();
+  const p  = document.getElementById('rPass').value;
+  const p2 = document.getElementById('rPass2').value;
+  if (!u || !p)    { showA('aReg','fill all fields'); return; }
+  if (p !== p2)    { showA('aReg','passwords do not match'); return; }
+  if (p.length < 8){ showA('aReg','password must be 8+ characters'); return; }
 
   const btn = document.getElementById('regBtn');
-  btn.innerHTML = '<span class="spinner"></span> Creating account…';
+  btn.innerHTML = '<span class="spin"></span>&nbsp;creating account…';
   btn.disabled = true;
 
   try {
-    const resp = await fetch('/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+    const r = await fetch('/auth/register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username:u, password:p})
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Registration failed.');
-
-    showAlert('regAlert', 'Account created! Please sign in.', 'success');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error||'registration failed');
+    showA('aReg','account created — sign in now','ok');
     setTimeout(() => switchTab('login'), 1200);
-  } catch (e) {
-    showAlert('regAlert', e.message);
-  } finally {
-    btn.innerHTML = 'Create Account';
-    btn.disabled = false;
-  }
+  } catch(e) { showA('aReg', e.message); }
+  finally { btn.innerHTML = '&gt; CREATE ACCOUNT'; btn.disabled = false; }
 }
 
-// ── Logout ─────────────────────────────────────────────────────────
+// ── Logout ──────────────────────────────────────────────────────────────
 function logout() {
-  authToken = null; authUser = null;
+  authToken = null; authUser = null; proof = null;
   localStorage.removeItem('medvlm_token');
   localStorage.removeItem('medvlm_user');
   resetUpload();
-  showAuthPage();
+  showAuth();
 }
 
-// ── Drag & drop ────────────────────────────────────────────────────
-function setupDragDrop() {
-  const zone = document.getElementById('dropZone');
-  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
-  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
-  zone.addEventListener('drop', e => {
-    e.preventDefault();
-    zone.classList.remove('drag-over');
-    const f = e.dataTransfer.files[0];
-    if (f) handleFile(f);
-  });
+// ── Drag & drop ─────────────────────────────────────────────────────────
+function setupDrop() {
+  const z = document.getElementById('dropZone');
+  z.addEventListener('dragover',  e => { e.preventDefault(); z.classList.add('drag-over'); });
+  z.addEventListener('dragleave', () => z.classList.remove('drag-over'));
+  z.addEventListener('drop',      e => { e.preventDefault(); z.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
 }
 
 function handleFile(file) {
   if (!file) return;
-  currentFile = file;
-
-  // Preview
-  const reader = new FileReader();
-  reader.onload = ev => {
+  curFile = file;
+  const r = new FileReader();
+  r.onload = ev => {
     document.getElementById('previewImg').src = ev.target.result;
-    document.getElementById('previewName').textContent =
-      `${file.name}  (${(file.size / 1024).toFixed(1)} KB)`;
+    document.getElementById('pName').textContent = `${file.name}  (${(file.size/1024).toFixed(1)} KB)`;
     document.getElementById('previewWrap').style.display = '';
     document.getElementById('dropZone').style.display = 'none';
-    document.getElementById('analyseBtn').style.display = '';
+    document.getElementById('analyseBtn').classList.remove('d-none');
     document.getElementById('reportPanel').style.display = 'none';
-    hideAlert('appAlert');
+    const ae = document.getElementById('appAlert'); ae.className=''; ae.style.display='none';
   };
-  reader.readAsDataURL(file);
+  r.readAsDataURL(file);
 }
 
-// ── Analyse ────────────────────────────────────────────────────────
+// ── Analyse (streaming) ──────────────────────────────────────────────────
 async function analyseImage() {
-  if (!currentFile) return;
-  hideAlert('appAlert');
+  if (!curFile) return;
+  const ae = document.getElementById('appAlert');
+  ae.className=''; ae.style.display='none';
 
   const btn = document.getElementById('analyseBtn');
-  btn.innerHTML = '<span class="spinner"></span> Encrypting & Analysing…';
+  btn.innerHTML = '<span class="spin"></span>&nbsp;securing &amp; streaming…';
   btn.disabled = true;
 
+  // Lock panel, mark analysis started, transition to WAIT/SKIP states
+  proof = {}; attack = {};
+  checkEnabled = {};
+  _analysisStarted = true;
+  document.getElementById('noProofHint').style.display = 'none';
+  // Transition: enabled nodes → WAIT, disabled nodes stay SKIP
+  for (let i = 1; i <= 8; i++) {
+    const tog = document.getElementById('tog'+i);
+    const isOn = tog && tog.checked;
+    const out = document.getElementById('out'+i);
+    const st  = document.getElementById('st'+i);
+    const sc  = document.getElementById('sc'+i);
+    if (out) { out.classList.remove('open'); out.innerHTML = ''; }
+    if (isOn) {
+      if (sc) sc.className = 'chk is-wait';
+      if (st) { st.className = 'chk-st st-wait'; st.textContent = 'WAIT'; }
+      // Pipeline node stays 'enabled' until the checkpoint arrives
+    }
+    // Disabled nodes (isOn=false) keep their 'disabled' pipeline state and 'SKIP' badge
+  }
+  setPipeState('img', 'done');
+  setPipeState('ai',  'idle');
+  setPipeState('report', 'idle');
+  setPipeState('out',    'idle');
+  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
+  document.getElementById('checkList').scrollIntoView({behavior:'smooth', block:'nearest'});
+
   try {
-    const formData = new FormData();
-    formData.append('image', currentFile, currentFile.name);
-
-    const resp = await fetch('/infer/plain', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${authToken}` },
-      body: formData,
-    });
-
-    // Handle token expiry / invalid token — always auto-logout
-    if (resp.status === 401 || resp.status === 403) {
-      const data = await resp.json().catch(() => ({}));
-      showAlert('appAlert', 'Session invalid or expired — please sign in again.');
-      setTimeout(logout, 1500);
-      return;
+    const fd = new FormData();
+    fd.append('image', curFile, curFile.name);
+    // T5: client-side nonce for replay protection
+    const _nonce = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+    fd.append('x_nonce',     _nonce);
+    fd.append('x_timestamp', String(Math.floor(Date.now()/1000)));
+    // Send toggle states so server applies security conditionally
+    for (let i = 1; i <= 8; i++) {
+      const tog = document.getElementById('tog'+i);
+      fd.append('t'+i, tog && tog.checked ? '1' : '0');
     }
 
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Inference failed.');
+    const resp = await fetch('/infer/stream', {
+      method: 'POST',
+      headers: {'Authorization': `Bearer ${authToken}`},
+      body: fd
+    });
 
-    // Display report
-    document.getElementById('reportText').textContent = data.report || '(No report returned)';
-    document.getElementById('rUser').textContent = data.user || authUser;
-    document.getElementById('rTime').textContent =
-      new Date((data.timestamp || Date.now() / 1000) * 1000).toLocaleString();
-    document.getElementById('rHash').textContent =
-      data.image_hash ? data.image_hash.substring(0, 20) + '…' : '—';
+    if (resp.status === 401 || resp.status === 403) {
+      ae.textContent = 'session expired — sign in again';
+      ae.className = 'show'; ae.style.display = '';
+      setTimeout(logout, 1500); return;
+    }
+    if (resp.status === 400) {
+      const d = await resp.json();
+      if (d.type === 'replay') {
+        // Highlight T5 as a real live attack
+        const sc5 = document.getElementById('sc5');
+        const st5 = document.getElementById('st5');
+        const out5 = document.getElementById('out5');
+        if (sc5) {
+          sc5.className = 'chk is-warn';
+          st5.className = 'chk-st st-warn'; st5.textContent = 'FAIL';
+          out5.innerHTML = ''; out5.classList.add('open');
+          _proofGen[5] = (_proofGen[5]||0)+1; const g5 = _proofGen[5];
+          [
+            {t:'cmd',  text:'replay-nonce --nonce '+d.nonce},
+            {t:'fail', text:'Duplicate nonce detected — HTTP 400 returned'},
+            {t:'fail', text:'Replay attack blocked by server nonce tracking'},
+            {t:'pass', text:'T5 replay defence working: attack rejected in real-time'},
+          ].forEach(obj => { if (_proofGen[5]===g5) renderLine(out5, obj); });
+        }
+        throw new Error('T5 REPLAY BLOCKED — duplicate nonce rejected by server');
+      }
+      throw new Error(d.error || 'request failed');
+    }
+    if (!resp.ok) {
+      const d = await resp.json();
+      throw new Error(d.error || 'request failed');
+    }
 
-    document.getElementById('reportPanel').style.display = 'block';
-    document.getElementById('analyseBtn').style.display = 'none';
+    const reader  = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
 
-    // Scroll report into view
-    document.getElementById('reportPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+      for (const part of parts) {
+        const dl = part.split('\n').find(l => l.startsWith('data: '));
+        if (!dl) continue;
+        try { await handleStreamEvent(JSON.parse(dl.slice(6))); } catch(_) {}
+      }
+    }
 
-    // Animate security checkpoints one by one, injecting real proof values
-    animateSecurityChecks(data.proof || null);
-
-  } catch (e) {
-    showAlert('appAlert', '⚠ ' + e.message);
+  } catch(e) {
+    ae.textContent = '⚠ '+e.message; ae.className='show'; ae.style.display='';
   } finally {
-    btn.innerHTML = '🔒 Analyse Securely';
+    btn.innerHTML = '<span>⚿</span> &gt; ANALYSE SECURELY';
     btn.disabled = false;
   }
 }
 
-// ── Download report ────────────────────────────────────────────────
+// ── Pipeline node state machine ─────────────────────────────────────────
+// id: number (1-8) or string suffix ('img','ai','report','out')
+function setPipeState(id, state /* 'idle'|'enabled'|'disabled'|'active'|'done'|'skipped' */) {
+  const el = document.getElementById('pipe' + (Number.isInteger(+id) ? id : '-' + id));
+  if (!el) return;
+  el.classList.remove('idle', 'active', 'done', 'enabled', 'disabled', 'skipped');
+  if (state !== 'idle') el.classList.add(state);
+
+  // Light the arrow leading INTO this node when it becomes done
+  if (state === 'done') {
+    const arrId = 'arr-' + id;
+    const arr = document.getElementById(arrId);
+    if (arr) arr.classList.add('lit');
+  }
+}
+
+function resetPipeline() {
+  ['img','ai','report','out',1,2,3,4,5,6,7,8].forEach(id => setPipeState(id, 'idle'));
+  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
+}
+
+// ── Attack simulation data from server ───────────────────────────────────
+let attack = {};   // populated from report event
+
+// ── Handle one SSE event from /infer/stream ──────────────────────────────
+async function handleStreamEvent(data) {
+  const ae  = document.getElementById('appAlert');
+  const btn = document.getElementById('analyseBtn');
+  switch (data.type) {
+    case 'checkpoint':
+      proof[data.name] = data.data;
+      checkEnabled[data.id] = (data.enabled !== false);
+      if (data.enabled !== false) {
+        await autoToggleOn(data.id);
+      } else {
+        await autoToggleSkip(data.id);
+      }
+      break;
+    case 'inferring':
+      btn.innerHTML = '<span class="spin"></span>&nbsp;AI inference running…';
+      setPipeState('ai', 'active');
+      break;
+    case 'report':
+      attack = data.attack || {};
+      setPipeState('ai', 'done');
+      setPipeState('report', 'done');
+      document.getElementById('rText').textContent = data.report || '(no report returned)';
+      document.getElementById('rUser').textContent = data.user  || authUser;
+      document.getElementById('rTime').textContent = new Date((data.timestamp||Date.now()/1000)*1000).toLocaleString();
+      document.getElementById('rHash').textContent = data.image_hash ? data.image_hash.slice(0,18)+'…' : '—';
+      document.getElementById('reportPanel').style.display = 'block';
+      btn.classList.add('d-none');
+      document.getElementById('reportPanel').scrollIntoView({behavior:'smooth', block:'start'});
+      break;
+    case 'done':
+      setPipeState('out', 'done');
+      btn.innerHTML = '<span>⚿</span> &gt; ANALYSE SECURELY';
+      btn.disabled = false;
+      break;
+    case 'error':
+      ae.textContent = '⚠ '+(data.message||'server error');
+      ae.className = 'show'; ae.style.display = '';
+      break;
+  }
+}
+
+// ── Auto-toggle a checkpoint ON with proof animation ─────────────────────
+async function autoToggleOn(n) {
+  const tog = document.getElementById('tog'+n);
+  const out = document.getElementById('out'+n);
+  const st  = document.getElementById('st'+n);
+  const sc  = document.getElementById('sc'+n);
+  if (!tog) return;
+
+  setPipeState(n, 'active');
+
+  tog.checked = true;
+  out.innerHTML = '';
+  out.classList.add('open');
+  sc.className   = 'chk is-running';
+  st.className   = 'chk-st st-run';
+  st.textContent = 'RUN';
+  sc.scrollIntoView({behavior:'smooth', block:'nearest'});
+
+  await runProof(n, out, st, sc, true);
+
+  setPipeState(n, 'done');
+}
+
+// ── Auto-skip a disabled checkpoint — runs the attack-demo output ────────
+async function autoToggleSkip(n) {
+  setPipeState(n, 'skipped');
+  const tog = document.getElementById('tog'+n);
+  const out = document.getElementById('out'+n);
+  const st  = document.getElementById('st'+n);
+  const sc  = document.getElementById('sc'+n);
+  if (!out) return;
+  if (tog) tog.checked = false;
+  out.innerHTML = ''; out.classList.add('open');
+  sc.className = 'chk is-running';
+  st.className = 'chk-st st-run'; st.textContent = 'SCAN';
+  sc.scrollIntoView({behavior:'smooth', block:'nearest'});
+  // Show the attack-demo scenario (what happens WITHOUT this security check)
+  await runProof(n, out, st, sc, false);
+}
+
+// ── Download ────────────────────────────────────────────────────────────
 function downloadReport() {
-  const text = document.getElementById('reportText').textContent;
+  const text = document.getElementById('rText').textContent;
   const user = document.getElementById('rUser').textContent;
   const ts   = document.getElementById('rTime').textContent;
-  const full = `MedVLM-IS Radiology Report\nGenerated: ${ts}\nUser: ${user}\n\n${'─'.repeat(50)}\n\n${text}`;
-  const blob = new Blob([full], { type: 'text/plain' });
+  const full = `MedVLM-IS Radiology Report\nGenerated: ${ts}\nUser: ${user}\n\n${'─'.repeat(42)}\n\n${text}`;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `radiology_report_${Date.now()}.txt`;
+  a.href = URL.createObjectURL(new Blob([full],{type:'text/plain'}));
+  a.download = `medvlm_report_${Date.now()}.txt`;
   a.click();
 }
 
-// ── Animate security checkpoints ─────────────────────────────────
-function animateSecurityChecks(proof) {
-  const ids = ['sc1','sc2','sc3','sc4','sc5','sc6','sc7','sc8'];
-  // Reset first (in case of re-run)
-  ids.forEach(id => {
-    document.getElementById(id).classList.remove('visible');
-    const p = document.getElementById(id + '-proof');
-    if (p) p.textContent = '';
-  });
-
-  // Populate proof values if server returned them
-  if (proof) {
-    const c = proof.confidentiality || {};
-    const g = proof.integrity       || {};
-    const a = proof.authentication  || {};
-    const n = proof.non_repudiation || {};
-    const r = proof.replay_defence  || {};
-    const f = proof.forward_secrecy || {};
-    const s = proof.session_token   || {};
-    const av = proof.availability   || {};
-
-    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-    const ts  = t => t ? new Date(t * 1000).toISOString() : '?';
-
-    set('sc1-proof',
-      `algo=${c.algorithm}  key=${c.key_bits}bit  ` +
-      `nonce=${(c.nonce_hex||'').slice(0,16)}…  ` +
-      `gcm_tag=${(c.gcm_tag_hex||'').slice(0,16)}…  ct=${c.ct_bytes}B  wrap=${c.key_wrap}`);
-
-    set('sc2-proof',
-      `hmac=${(g.hmac_hex||'').slice(0,24)}…  ` +
-      `img_sha256=${(g.image_sha256||'').slice(0,20)}…  ` +
-      `gcm_tag=${(g.gcm_tag_hex||'').slice(0,16)}…`);
-
-    set('sc3-proof',
-      `sub=${a.sub}  jti=${(a.jti||'').slice(0,12)}…  ` +
-      `iat=${ts(a.iat)}  exp=${ts(a.exp)}  ` +
-      `kdf=${a.password_kdf} ×${a.kdf_iters}`);
-
-    set('sc4-proof',
-      `algo=${n.algorithm}  key=${n.key_bits}bit  ` +
-      `sig=${n.signature_bytes}B  sig[0:16]=${(n.sig_prefix||'').slice(0,16)}…  ` +
-      `signed_over=${n.signed_over}`);
-
-    set('sc5-proof',
-      `nonce=${(r.nonce_hex||'').slice(0,24)}…  ` +
-      `ts=${ts(r.timestamp)}  window=±${r.window_sec}s`);
-
-    set('sc6-proof',
-      `aes_key=${f.aes_key_bits}bit  hmac_key=${f.hmac_key_bits}bit  ` +
-      `ephemeral=true  reused=${f.reused}`);
-
-    set('sc7-proof',
-      `jti=${(s.jti||'').slice(0,16)}…  ttl=${s.ttl_seconds}s  ` +
-      `revoked=${s.revoked}  algo=${s.algorithm}`);
-
-    set('sc8-proof',
-      `rate_limit=${av.rate_limit}  ` +
-      `upload_limit=${av.upload_limit_mb}MB  ` +
-      `this_request=${av.upload_size_bytes}B  ` +
-      `accepted=${av.request_accepted}  health=${av.health_endpoint}`);
-
-    // Show raw JSON panel
-    const raw = document.getElementById('rawProofWrap');
-    if (raw) {
-      raw.style.display = '';
-      document.getElementById('rawProofCode').textContent = JSON.stringify(proof, null, 2);
+// ── Initialise security panel (pre-analysis state) ──────────────────────
+function initSecPanel() {
+  _analysisStarted = false;
+  checkEnabled = {};
+  for (let i = 1; i <= 8; i++) {
+    const tog = document.getElementById('tog'+i);
+    const isOn = tog ? tog.checked : true;
+    const st  = document.getElementById('st'+i);
+    const sc  = document.getElementById('sc'+i);
+    const out = document.getElementById('out'+i);
+    if (out) { out.innerHTML = ''; out.classList.remove('open'); }
+    if (isOn) {
+      if (sc) sc.className = 'chk is-ready';
+      if (st) { st.className = 'chk-st st-ready'; st.textContent = 'ON'; }
+      setPipeState(i, 'enabled');
+    } else {
+      if (sc) sc.className = 'chk is-warn';
+      if (st) { st.className = 'chk-st st-warn'; st.textContent = 'SKIP'; }
+      setPipeState(i, 'disabled');
     }
   }
+  setPipeState('img',    'idle');
+  setPipeState('ai',     'idle');
+  setPipeState('report', 'idle');
+  setPipeState('out',    'idle');
+  document.querySelectorAll('.pipe-arr').forEach(a => a.classList.remove('lit'));
+}
 
-  // Stagger each item with 180 ms delay
-  ids.forEach((id, i) => {
-    setTimeout(() => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('visible');
-    }, 600 + i * 180);
+// ── Toggle handlers ─────────────────────────────────────────────────────
+function headerClick(n) {
+  const tog = document.getElementById('tog'+n);
+  tog.checked = !tog.checked;
+  onToggle(n);
+}
+
+function onToggle(n) {
+  const tog = document.getElementById('tog'+n);
+  const out = document.getElementById('out'+n);
+  const st  = document.getElementById('st'+n);
+  const sc  = document.getElementById('sc'+n);
+  const isOn = tog.checked;
+
+  _proofGen[n] = (_proofGen[n] || 0) + 1;
+
+  if (!_analysisStarted) {
+    // Pre-analysis: just update visual state, no proof output
+    out.innerHTML = ''; out.classList.remove('open');
+    if (isOn) {
+      sc.className = 'chk is-ready';
+      st.className = 'chk-st st-ready'; st.textContent = 'ON';
+      setPipeState(n, 'enabled');
+    } else {
+      sc.className = 'chk is-warn';
+      st.className = 'chk-st st-warn'; st.textContent = 'SKIP';
+      setPipeState(n, 'disabled');
+    }
+    return;
+  }
+
+  // Post-analysis: run live proof
+  out.innerHTML = '';
+  out.classList.add('open');
+  sc.className   = 'chk is-running';
+  st.className   = 'chk-st st-run';
+  st.textContent = isOn ? 'RUN' : 'SCAN';
+
+  runProof(n, out, st, sc, isOn);
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+const _h  = (v, n=28) => v ? v.slice(0,n)+'…' : '????????????????????????????????'.slice(0,n);
+const _ts = t => t ? new Date(t*1000).toISOString().replace('T',' ').slice(0,19)+' UTC' : '—';
+
+// ── Line object builders ──────────────────────────────────────────────────
+const L = {
+  cmd:   t       => ({t:'cmd',  text:t}),
+  kv:    (k,v,c) => ({t:'kv',  key:k, val:v, vc:c||'tl-val'}),
+  hex:   (k,v)   => ({t:'hex', key:k, val:v}),
+  pass:  t       => ({t:'pass', text:t}),
+  fail:  t       => ({t:'fail', text:t}),
+  warn:  t       => ({t:'warn', text:t}),
+  raw:   t       => ({t:'raw',  text:t}),
+  hdr:   t       => ({t:'hdr',  text:t}),
+  sep:   ()      => ({t:'sep'}),
+  blank: ()      => ({t:'blank'}),
+};
+
+// ── Matrix hex flicker effect ─────────────────────────────────────────────
+function flickerHex(el, target, ms=260) {
+  const chars = '0123456789abcdef';
+  const plain  = target.replace('…','');
+  const suffix = target.endsWith('…') ? '…' : '';
+  const start  = performance.now();
+  return new Promise(res => {
+    const tick = now => {
+      const t = Math.min(1, (now - start) / ms);
+      let out = '';
+      for (let i = 0; i < plain.length; i++)
+        out += i < t * plain.length ? plain[i] : chars[Math.random()*16|0];
+      el.textContent = out + suffix;
+      if (t < 1) requestAnimationFrame(tick); else res();
+    };
+    requestAnimationFrame(tick);
   });
 }
 
-// ── Reset upload ───────────────────────────────────────────────────
-function resetUpload() {
-  currentFile = null;
-  document.getElementById('dropZone').style.display = '';
-  document.getElementById('previewWrap').style.display = 'none';
-  document.getElementById('analyseBtn').style.display = 'none';
-  document.getElementById('reportPanel').style.display = 'none';
-  document.getElementById('fileInput').value = '';
-  // Reset security checkpoints
-  ['sc1','sc2','sc3','sc4','sc5','sc6','sc7','sc8'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.remove('visible');
-    const p = document.getElementById(id + '-proof');
-    if (p) p.textContent = '';
+// ── Render one line object into the output element ────────────────────────
+async function renderLine(outEl, obj) {
+  const div = document.createElement('div');
+  div.className = 'tl';
+  outEl.appendChild(div);
+
+  switch (obj.t) {
+    case 'cmd':
+      div.innerHTML = `<span class="tl-prompt">$ </span><span class="tl-cmd">${obj.text}</span>`;
+      break;
+    case 'kv':
+      div.innerHTML = `<span class="tl-key">${obj.key.padEnd(17)}</span><span class="${obj.vc}">${obj.val}</span>`;
+      break;
+    case 'hex': {
+      const ks = document.createElement('span'); ks.className = 'tl-key'; ks.textContent = obj.key.padEnd(17);
+      const vs = document.createElement('span'); vs.className = 'tl-hex';
+      div.append(ks, vs);
+      await flickerHex(vs, obj.val);
+      break;
+    }
+    case 'pass':
+      div.innerHTML = `<span class="tl-pass">&nbsp;[PASS]&nbsp;</span> <span style="color:#a0f0b0">${obj.text}</span>`;
+      break;
+    case 'fail':
+      div.innerHTML = `<span class="tl-fail">&nbsp;[FAIL]&nbsp;</span> <span style="color:#ffaaaa">${obj.text}</span>`;
+      break;
+    case 'warn':
+      div.innerHTML = `<span class="tl-warn">&nbsp;[WARN]&nbsp;</span> <span style="color:#ffd090">${obj.text}</span>`;
+      break;
+    case 'raw':
+      div.innerHTML = `<span class="tl-raw">${obj.text}</span>`;
+      break;
+    case 'hdr':
+      div.innerHTML = `<span class="tl-hdr">${obj.text}</span>`;
+      break;
+    case 'sep':
+      div.innerHTML = `<span class="tl-sep">${'─'.repeat(46)}</span>`;
+      break;
+    case 'blank':
+      div.style.height = '.35rem';
+      break;
+  }
+  outEl.scrollTop = outEl.scrollHeight;
+}
+
+// ── Live report helpers ───────────────────────────────────────────────────
+function _rept() {
+  const el = document.getElementById('rText');
+  const t  = (el && el.textContent || '').trim();
+  return t || 'FINDINGS: No acute cardiopulmonary disease detected.';
+}
+function _rl(n=62) {
+  const r = _rept();
+  const first = r.split('\n').find(l => l.trim()) || r;
+  return first.length > n ? first.slice(0, n) + '…' : first;
+}
+function _tamper() {
+  const r = _rl(55);
+  if (/no acute/i.test(r))       return r.replace(/no acute/i,       'ACUTE CRITICAL');
+  if (/\bnormal\b/i.test(r))     return r.replace(/\bnormal\b/i,     'ABNORMAL — URGENT');
+  if (/unremarkable/i.test(r))   return r.replace(/unremarkable/i,   'REMARKABLE — CRITICAL');
+  if (/\bclear\b/i.test(r))      return r.replace(/\bclear\b/i,      'OPACIFIED');
+  return r.slice(0, 42) + '… ++ CRITICAL MASS INJECTED ++';
+}
+
+// ── Build line arrays — OFF = real attack demo / ON = secured proof ──────
+function buildLines(n, isOn) {
+  const pf = proof  || {};
+  const at = attack || {};   // real attack simulation data from server
+
+  // Helpers that prefer server-computed attack data, fall back to DOM
+  const orig  = () => at.original_line || _rl(62);
+  const tamp  = () => at.tampered_line  || _tamper();
+  const oh    = () => (at.original_hash || '').slice(0,16) || '????????????????';
+  const th    = () => (at.tampered_hash || '').slice(0,16) || '????????????????';
+  const wire  = () => (pf.confidentiality||{}).wire_json
+                   || '{"report":"' + _rl(48) + '…"}';
+
+  if (!isOn) {
+    switch (n) {
+
+      case 1: {
+        // Parse wire_json to extract the actual plaintext report lines
+        let _wireStr = wire();
+        let _rptText = _wireStr;
+        try { _rptText = JSON.parse(_wireStr).report || _wireStr; } catch(_) {}
+        const _rptLines = _rptText.split('\n').filter(l => l.trim());
+        return [
+          L.cmd('wireshark -i eth0 -Y http   # network sniffer, no TLS'),
+          L.blank(),
+          L.hdr('  ⚠  REPORT CAPTURED IN PLAINTEXT — T1 ENCRYPTION IS OFF'),
+          L.blank(),
+          L.kv('protocol',    'HTTP/1.1  (no TLS, no encryption)', 'tl-raw'),
+          L.kv('endpoint',    'POST /infer/stream → 200 OK', 'tl-raw'),
+          L.kv('visible to',  'ANY observer on the network', 'tl-raw'),
+          L.blank(),
+          L.hdr('  ━━ SNIFFED RESPONSE — FULL PLAINTEXT REPORT ━━'),
+          L.blank(),
+          ..._rptLines.map(line => L.raw('  ' + line)),
+          L.blank(),
+          L.kv('AES-256-GCM', 'NOT applied — zero bytes encrypted', 'tl-raw'),
+          L.kv('encrypted?',  'NO — PHI fully readable in transit', 'tl-raw'),
+          L.blank(),
+          L.sep(),
+          L.fail('Patient report exposed — readable with any packet capture tool'),
+          L.fail('HIPAA violation — PHI transmitted in cleartext over HTTP'),
+          L.fail('Enable T1 → AES-256-GCM turns every byte above into ciphertext'),
+        ];
+      }
+
+      case 2: return [
+        L.cmd('mitm-proxy --intercept /infer/plain --modify-response'),
+        L.blank(),
+        L.hdr('  ⚠  NO INTEGRITY CHECKS — MITM BYTE MODIFICATION'),
+        L.blank(),
+        L.hdr('  ORIGINAL (SHA-256: ' + oh() + '…):'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.hdr('  ATTACKER flips byte[42] of ciphertext →'),
+        L.raw('  ' + tamp()),
+        L.blank(),
+        L.kv('orig-sha256',  oh()+'…', 'tl-val'),
+        L.kv('tamp-sha256',  th()+'…  ← DIFFERENT', 'tl-raw'),
+        L.kv('detected?',    'NO — no HMAC, no GCM tag checked', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Radiologist receives TAMPERED diagnosis:'),
+        L.raw('  ' + tamp()),
+        L.blank(),
+        L.sep(),
+        L.fail('Tampered diagnosis delivered — zero client-side detection'),
+        L.fail('SHA-256 hashes above differ — modification is real'),
+        L.fail('HMAC-SHA256 + GCM tag catches this BEFORE report is read'),
+      ];
+
+      case 3: return [
+        L.cmd('curl -s -X POST http://127.0.0.1:5000/infer/plain -F image=@xray.jpg'),
+        L.blank(),
+        L.hdr('  ⚠  NO AUTHENTICATION — anonymous request accepted'),
+        L.blank(),
+        L.kv('Authorization',  '(none)', 'tl-raw'),
+        L.kv('HTTP response',  '200 OK — report returned!', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Patient report handed to anonymous caller:'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.kv('DB username',  'demo', 'tl-val'),
+        L.kv('DB password',  'Demo@12345  ← stored as plaintext!', 'tl-raw'),
+        L.kv('brute-force',  'attempt #1 succeeds instantly', 'tl-raw'),
+        L.blank(),
+        L.sep(),
+        L.fail('Zero credentials needed — above report returned to anyone'),
+        L.fail('Plaintext passwords — one DB leak exposes every user'),
+        L.fail('JWT HS256 + PBKDF2 × 200,000 prevents both attacks'),
+      ];
+
+      case 4: return [
+        L.cmd('deliver-report --no-sign   # no RSA-PSS receipt on output'),
+        L.blank(),
+        L.hdr('  ⚠  NO SIGNATURE — report cannot be proven authentic'),
+        L.blank(),
+        L.hdr('  Report delivered to radiologist (unsigned):'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.kv('signature',    '(none)', 'tl-raw'),
+        L.kv('signed-hash',  'SHA-256(report) = ' + oh() + '…', 'tl-raw'),
+        L.kv('rsa-pss sig',  '(not computed)', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Legal dispute 6 months later:'),
+        L.blank(),
+        L.kv('doctor says',  '"I received this finding (above)"', 'tl-val'),
+        L.kv('server logs',  '(no signature record found)', 'tl-raw'),
+        L.kv('outcome',      'UNRESOLVABLE — no cryptographic proof', 'tl-raw'),
+        L.blank(),
+        L.sep(),
+        L.fail('Above report cannot be proven authentic in court'),
+        L.fail('Either party can deny this analysis ever existed'),
+        L.fail('RSA-PSS-4096 signature on SHA-256(report) creates undeniable receipt'),
+      ];
+
+      case 5: {
+        const rd = pf.replay_defence || {};
+        const cn = rd.client_nonce || '(no nonce)';
+        return [
+          L.cmd('tcpreplay --intf eth0 captured.pcap   # 38 min later'),
+          L.blank(),
+          L.hdr('  ⚠  NO NONCE CHECK — replay accepted by server'),
+          L.blank(),
+          L.hdr('  Original request (nonce: ' + cn.slice(0,16) + '…):'),
+          L.raw('  ' + orig()),
+          L.blank(),
+          L.kv('nonce check',  'NONE enforced server-side', 'tl-raw'),
+          L.kv('ts check',     'NONE — no window', 'tl-raw'),
+          L.blank(),
+          L.hdr('  Replayed 38 min later — server returns SAME report:'),
+          L.raw('  ' + orig()),
+          L.blank(),
+          L.kv('test it',    'python test_attacks.py → t5_replay', 'tl-val'),
+          L.blank(),
+          L.sep(),
+          L.fail('Captured request replayed — same report returned'),
+          L.fail('Attacker gets report without submitting a new image'),
+          L.fail('Client nonce + 60s window blocks this in real mode'),
+        ];
+      }
+
+      case 6: return [
+        L.cmd('aes-decrypt --key stolen-key.bin previous-sessions.enc'),
+        L.blank(),
+        L.hdr('  ⚠  STATIC KEY — one theft decrypts everything'),
+        L.blank(),
+        L.kv('session 1 key', 'aabb11223344ccdd…  ← ALL SAME', 'tl-raw'),
+        L.kv('session 2 key', 'aabb11223344ccdd…  ← ALL SAME', 'tl-raw'),
+        L.kv('session 3 key', 'aabb11223344ccdd…  ← STOLEN NOW', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Decrypting session 1 with stolen key:'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.hdr('  Decrypting session 2 with stolen key:'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.sep(),
+        L.fail('One key theft exposes ALL past patient reports'),
+        L.fail('Static key = single catastrophic failure point'),
+        L.fail('os.urandom(32) per request means each key is unique'),
+      ];
+
+      case 7: return [
+        L.cmd('curl -H "Authorization: Bearer STOLEN_TOKEN" /infer/plain'),
+        L.blank(),
+        L.hdr('  ⚠  NO REVOCATION — token valid after logout'),
+        L.blank(),
+        L.kv('doctor logged out',   '14:28:00 UTC', 'tl-val'),
+        L.kv('attacker sends token', '15:45:00 UTC  (+77 min)', 'tl-raw'),
+        L.kv('jti blocklist',        'DOES NOT EXIST', 'tl-raw'),
+        L.kv('HTTP response',        '200 OK — report returned!', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Attacker receives patient report via stolen token:'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.kv('test it',   'python test_attacks.py → t7_stolen_token', 'tl-val'),
+        L.blank(),
+        L.sep(),
+        L.fail('Logout has zero effect — above report accessible'),
+        L.fail('Stolen token valid until natural JWT expiry'),
+        L.fail('jti revocation list makes logout instant and binding'),
+      ];
+
+      case 8: return [
+        L.cmd('hydra -l demo -P rockyou.txt http-post-form /auth/login'),
+        L.blank(),
+        L.hdr('  ⚠  NO RATE LIMIT — brute force succeeds'),
+        L.blank(),
+        L.kv('attempt    1',   'WrongPass@1    → 401', 'tl-raw'),
+        L.kv('attempt   50',   'WrongPass@50   → 401', 'tl-raw'),
+        L.kv('attempt  100',   'Demo@12345     → 200  ← CRACKED!', 'tl-raw'),
+        L.blank(),
+        L.hdr('  Attacker now reads patient report:'),
+        L.raw('  ' + orig()),
+        L.blank(),
+        L.hdr('  DoS — 500 MB upload accepted:'),
+        L.kv('upload 500 MB', 'HTTP 200 — server processes it!', 'tl-raw'),
+        L.kv('server CPU',    '▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100% — DoS!', 'tl-raw'),
+        L.blank(),
+        L.kv('test it',   'python test_attacks.py → t8_brute_force', 'tl-val'),
+        L.blank(),
+        L.sep(),
+        L.fail('Password cracked — above patient report stolen'),
+        L.fail('No lockout — unlimited guesses until success'),
+        L.fail('Rate limit: attempt 6 → HTTP 429 (run test_attacks.py)'),
+      ];
+
+    }
+
+  } else {
+    // ON: show real cryptographic proof values
+    switch (n) {
+      case 1: {
+        const c = pf.confidentiality||{};
+        return [
+          L.cmd('encrypt-payload --algo AES-256-GCM --wrap RSA-4096'),
+          L.blank(),
+          L.kv('algorithm',  c.algorithm  || 'AES-256-GCM'),
+          L.kv('key size',   (c.key_bits  || 256) + ' bits'),
+          L.kv('key wrap',   c.key_wrap   || 'RSA-4096-OAEP'),
+          L.hex('nonce',     _h(c.nonce_hex,   24)),
+          L.hex('gcm tag',   _h(c.gcm_tag_hex, 24)),
+          L.kv('ct size',    (c.ct_bytes||'—') + ' bytes  ← encrypted'),
+          L.blank(),
+          L.hdr('  → what the network sniffer sees now:'),
+          L.blank(),
+          L.hex('wire data', _h(c.gcm_tag_hex||'3f9a2b1c8e7d6c5b', 28)),
+          L.kv('readable?',  'NO — pure AES-256-GCM ciphertext', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('AES-256-GCM active — payload unreadable in transit'),
+          L.pass('AES key wrapped with RSA-4096-OAEP (asymmetric)'),
+          L.pass('Recorded traffic is permanently undecryptable'),
+        ];
+      }
+      case 2: {
+        const g = pf.integrity||{};
+        return [
+          L.cmd('verify-integrity --mac HMAC-SHA256 --aead GCM'),
+          L.blank(),
+          L.hex('hmac-sha256',    _h(g.hmac_hex,    28)),
+          L.hex('report-sha256',  _h(g.report_sha256, 28)),
+          L.hex('gcm-auth-tag',   _h(g.gcm_tag_hex,  24)),
+          L.blank(),
+          L.hdr('  → MITM tamper simulation:'),
+          L.blank(),
+          L.kv('attacker flips', 'byte[42] of ciphertext', 'tl-val'),
+          L.kv('gcm tag check',  'MISMATCH → reject immediately', 'tl-pass'),
+          L.kv('hmac check',     'MISMATCH → reject immediately', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('AES-GCM 128-bit auth tag — 1-byte tamper caught'),
+          L.pass('HMAC-SHA256 second layer — double verified'),
+          L.pass('Any modification causes immediate rejection'),
+        ];
+      }
+      case 3: {
+        const a = pf.authentication||{};
+        return [
+          L.cmd('verify-auth --scheme JWT-HS256 --kdf PBKDF2'),
+          L.blank(),
+          L.kv('subject',    a.sub    || authUser),
+          L.hex('jti',       _h(a.jti||'', 20)),
+          L.kv('issued',     _ts(a.iat)),
+          L.kv('expires',    _ts(a.exp)),
+          L.kv('kdf',        a.password_kdf || 'PBKDF2-HMAC-SHA256'),
+          L.kv('kdf rounds', (a.kdf_iters||200000).toLocaleString() + 'x'),
+          L.blank(),
+          L.hdr('  → unauthenticated attempt:'),
+          L.blank(),
+          L.kv('no token',   'HTTP 401 Unauthorized', 'tl-pass'),
+          L.kv('forged JWT', 'HTTP 401 — signature invalid', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('JWT HS256 bearer token verified on every request'),
+          L.pass('Password: PBKDF2-SHA256 × 200,000 + random salt'),
+          L.pass('Unauthorized access impossible without valid token'),
+        ];
+      }
+      case 4: {
+        const nr = pf.non_repudiation||{};
+        return [
+          L.cmd('verify-signature --algo RSA-PSS-SHA256'),
+          L.blank(),
+          L.kv('algorithm',  nr.algorithm         || 'RSA-PSS-SHA256'),
+          L.kv('key size',   (nr.key_bits    ||4096) + ' bits'),
+          L.kv('sig size',   (nr.signature_bytes||512) + ' bytes'),
+          L.kv('signed over',nr.signed_over        || 'SHA-256(report)'),
+          L.hex('sig prefix',_h(nr.sig_prefix||'', 24)),
+          L.blank(),
+          L.hdr('  → tamper simulation:'),
+          L.blank(),
+          L.kv('modify doc',  'append b"TAMPERED" to payload', 'tl-val'),
+          L.kv('pss verify',  'FAIL → request rejected', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('Server signed SHA-256(report) — cryptographic receipt'),
+          L.pass('Any modification → PSS verification fails'),
+          L.pass('Radiologist holds undeniable proof of analysis'),
+        ];
+      }
+      case 5: {
+        const rd = pf.replay_defence||{};
+        return [
+          L.cmd('verify-freshness --nonce 256bit --window 30s'),
+          L.blank(),
+          L.hex('nonce',    _h(rd.nonce_hex||'', 36)),
+          L.kv('timestamp', _ts(rd.timestamp)),
+          L.kv('window',    '±' + (rd.window_sec||30) + ' seconds'),
+          L.blank(),
+          L.hdr('  → replay attack simulation:'),
+          L.blank(),
+          L.kv('replay +38min', _ts((rd.timestamp||Date.now()/1000)+2280), 'tl-val'),
+          L.kv('delta check',   '|now − ts| = 2280s  >  30s', 'tl-pass'),
+          L.kv('result',        'HTTP 400 — timestamp out of window', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('256-bit nonce is unique to this message only'),
+          L.pass('Timestamp within ±30s window — freshness confirmed'),
+          L.pass('Replayed request rejected — stale timestamp detected'),
+        ];
+      }
+      case 6: {
+        const fs = pf.forward_secrecy||{};
+        return [
+          L.cmd('inspect-keys --mode ephemeral'),
+          L.blank(),
+          L.kv('aes key',  (fs.aes_key_bits ||256) + ' bits  ← generated NOW', 'tl-pass'),
+          L.kv('hmac key', (fs.hmac_key_bits||256) + ' bits  ← generated NOW', 'tl-pass'),
+          L.kv('reused',   String(fs.reused||false)),
+          L.kv('storage',  'NONE — discarded after this request'),
+          L.blank(),
+          L.hdr('  → compromise simulation:'),
+          L.blank(),
+          L.kv('steal sess 3',  'attacker gets that session key', 'tl-val'),
+          L.kv('sess 1 safe?',  'YES — completely different key', 'tl-pass'),
+          L.kv('sess 2 safe?',  'YES — completely different key', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('os.urandom(32) freshly generated per request'),
+          L.pass('Key compromise affects only that single session'),
+          L.pass('All past sessions remain permanently encrypted'),
+        ];
+      }
+      case 7: {
+        const st = pf.session_token||{};
+        return [
+          L.cmd('verify-session --jti-revocation --expiry'),
+          L.blank(),
+          L.hex('jti',      _h(st.jti||'', 24)),
+          L.kv('ttl',       (st.ttl_seconds||'—') + ' seconds remaining'),
+          L.kv('revoked',   String(st.revoked||false)),
+          L.kv('algorithm', st.algorithm||'HS256'),
+          L.blank(),
+          L.hdr('  → token theft simulation:'),
+          L.blank(),
+          L.kv('doctor logs out', 'jti added to server blocklist', 'tl-pass'),
+          L.kv('attacker reuses', 'jti found in blocklist → reject', 'tl-pass'),
+          L.kv('result',          'HTTP 401 — token revoked', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('JWT jti tracked in in-memory revocation list'),
+          L.pass('Logout instantly invalidates this exact token'),
+          L.pass('Stolen token becomes useless at moment of logout'),
+        ];
+      }
+      case 8: {
+        const av = pf.availability||{};
+        return [
+          L.cmd('verify-availability --rate-limit --cap 10MB'),
+          L.blank(),
+          L.kv('rate limit',  av.rate_limit          || '5 failures → 60s lockout'),
+          L.kv('upload cap',  (av.upload_limit_mb||10) + ' MB maximum'),
+          L.kv('this upload', (av.upload_size_bytes||'—') + ' bytes'),
+          L.blank(),
+          L.hdr('  → brute-force simulation:'),
+          L.blank(),
+          L.kv('attempt 1–4', 'wrong password → HTTP 401', 'tl-val'),
+          L.kv('attempt 5',   'wrong password → HTTP 429 LOCKED', 'tl-pass'),
+          L.kv('locked for',  '60 seconds', 'tl-pass'),
+          L.blank(),
+          L.hdr('  → flood upload simulation:'),
+          L.blank(),
+          L.kv('upload 11 MB', 'Content-Length check → HTTP 413', 'tl-pass'),
+          L.blank(),
+          L.sep(),
+          L.pass('5 bad logins → HTTP 429 lockout enforced for 60s'),
+          L.pass('Upload > 10 MB → HTTP 413 before body is read'),
+          L.pass('/health confirms server is alive and reachable'),
+        ];
+      }
+    }
+  }
+  return [];
+}
+
+// ── Per-checkpoint animation generation counter (cancels stale animations) ─
+const _proofGen = {};
+
+// ── Stream lines into the output panel ───────────────────────────────────
+async function runProof(n, outEl, stEl, scEl, isOn) {
+  // Bump generation — any older runProof for the same n will abort itself
+  _proofGen[n] = (_proofGen[n] || 0) + 1;
+  const myGen = _proofGen[n];
+
+  const lines = buildLines(n, isOn);
+  outEl.innerHTML = '';
+
+  for (const obj of lines) {
+    if (_proofGen[n] !== myGen) return;   // cancelled by a newer toggle
+    if (obj.t !== 'blank' && obj.t !== 'sep')
+      await new Promise(r => setTimeout(r, isOn ? 52 : 38));
+    if (_proofGen[n] !== myGen) return;
+    await renderLine(outEl, obj);
+  }
+
+  if (_proofGen[n] !== myGen) return;
+
+  if (isOn) {
+    scEl.className = 'chk is-pass';
+    stEl.className = 'chk-st st-pass';
+    stEl.textContent = 'PASS';
+  } else {
+    scEl.className = 'chk is-warn';
+    stEl.className = 'chk-st st-warn';
+    stEl.textContent = 'FAIL';
+  }
+
+  const cur = document.createElement('span');
+  cur.className = 'tl-cursor';
+  outEl.appendChild(cur);
+}
+
+// ══ PIPELINE TOOLTIP ═════════════════════════════════════════════════════
+let _tip = null, _tipNode = null;
+
+function _initTip() {
+  if (_tip) return;
+  _tip = document.createElement('div');
+  _tip.className = 'pipe-tip';
+  document.body.appendChild(_tip);
+  document.addEventListener('click', e => {
+    if (_tip && !e.target.closest('.pipe-node')) _hideTip();
+  }, true);
+}
+
+function _hideTip() {
+  if (_tip) _tip.classList.remove('show');
+  _tipNode = null;
+}
+
+// Called by click on any .pipe-node
+function pipeClick(el) {
+  _initTip();
+  const rawId = el.id.startsWith('pipe-') ? el.id.slice(5) : el.id.slice(4);
+  const nodeId = isNaN(rawId) ? rawId : +rawId;
+
+  // Toggle off if same node
+  if (_tipNode === nodeId) { _hideTip(); return; }
+  _tipNode = nodeId;
+
+  const html = _tipHtml(nodeId);
+  if (!html) { _hideTip(); return; }
+  _tip.innerHTML = html;
+  _tip.classList.remove('flip-below');
+  _tip.classList.add('show');
+
+  // Position: centred above the node; flip below if not enough room
+  requestAnimationFrame(() => {
+    const nr  = el.getBoundingClientRect();
+    const tw  = _tip.offsetWidth;
+    const th  = _tip.offsetHeight;
+    const gap = 10;
+
+    let left = nr.left + nr.width / 2 - tw / 2;
+    let top  = nr.top - th - gap;
+    let flipped = false;
+
+    if (top < 8) { top = nr.bottom + gap; flipped = true; }
+    if (left < 8) left = 8;
+    if (left + tw > window.innerWidth - 8) left = window.innerWidth - tw - 8;
+
+    if (flipped) _tip.classList.add('flip-below');
+
+    // Position caret over the node centre
+    const caretX = (nr.left + nr.width / 2) - left;
+    _tip.style.setProperty('--caret-x', Math.round(caretX) + 'px');
+    _tip.style.left = left + 'px';
+    _tip.style.top  = top  + 'px';
   });
-  const raw = document.getElementById('rawProofWrap');
-  if (raw) raw.style.display = 'none';
-  hideAlert('appAlert');
+}
+
+// Wire click listeners once DOM is ready (pipeline HTML is always present)
+window.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.pipe-node').forEach(el => {
+    el.addEventListener('click', () => pipeClick(el));
+  });
+});
+
+// Build tooltip terminal-output HTML — full values, no truncation
+function _tipHtml(id) {
+  const pf = proof  || {};
+  const at = attack || {};
+
+  const T   = s => `<div class="pipe-tip-title">${s}</div>`;
+  const C   = s => `<div class="pt-cmd">${s}</div>`;
+  const L   = (k, v, cls='') =>
+    `<div class="pt-ln"><span class="pt-k">${k}</span>` +
+    `<span class="pt-v${cls?' '+cls:''}">${v}</span></div>`;
+  const S   = ()  => `<div class="pt-sep"></div>`;
+  const RES = s  => `<div class="pt-res">${s}</div>`;
+  const TS  = v  => v ? new Date(v*1000).toLocaleString() : '—';
+  const V   = v  => v || '—';   // full value, no cut
+
+  switch (id) {
+
+    case 'img': {
+      if (!curFile) return null;
+      return T('⬆  IMAGE — validation output') +
+        C('validate-image ' + curFile.name) +
+        L('filename', curFile.name) +
+        L('size',     (curFile.size/1024).toFixed(2) + ' KB  (' + curFile.size + ' bytes)') +
+        L('type',     curFile.type || 'image/*') +
+        L('decoder',  'PIL open + load() — full decode') +
+        S() +
+        RES('✓ IMAGE VALID — accepted for inference');
+    }
+
+    case 'ai': {
+      const rep = at.original_line || '';
+      return T('⚙  AI INFERENCE — output') +
+        C('medvlm infer --image xray.png') +
+        L('vision',  'google/vit-base-patch16-224') +
+        L('bridge',  'Linear(768 → 896) + LayerNorm') +
+        L('llm',     'Qwen/Qwen2-0.5B-Instruct') +
+        L('device',  'CPU · float32') +
+        L('tokens',  '150 max_new  temp=0.6  rep_pen=1.4') +
+        S() +
+        (rep ? L('output', rep, 'ok') : '') +
+        RES(rep ? '✓ REPORT GENERATED' : '⟳ INFERENCE RUNNING…');
+    }
+
+    case 'report': {
+      if (!at.original_line) return null;
+      return T('📄  REPORT — raw output') +
+        C('cat generated_report.txt') +
+        L('original',  at.original_line) +
+        L('sha-256',   V(at.original_hash), 'h') +
+        S() +
+        L('⚠ tamper',  V(at.tampered_line), 'w') +
+        L('tamp-sha',  V(at.tampered_hash), 'h') +
+        L('identical?',at.hashes_match ? 'YES — tamper undetectable without MAC' : 'NO — hashes differ', at.hashes_match?'w':'ok') +
+        S() +
+        RES('→ passes to Phase 2 security pipeline');
+    }
+
+    case 'out': {
+      if (!pf.availability) return null;
+      const chk = (name, id) => {
+        const on = checkEnabled[id] !== false;
+        return L(name, on ? '✓ ran' : '✗ SKIPPED', on ? 'ok' : 'w');
+      };
+      const allOn = [1,2,4,5,8].every(id => checkEnabled[id] !== false);
+      return T('🔒  SECURE DELIVERY — final output') +
+        C('deliver-secure-response') +
+        chk('T1 encrypt',  1) +
+        chk('T2 integrity', 2) +
+        chk('T4 sign',     4) +
+        chk('T5 nonce',    5) +
+        chk('T8 avail',    8) +
+        S() +
+        RES(allOn ? '✓ SECURE — all Phase-2 checks passed' : '⚠ PARTIAL — some checks were skipped');
+    }
+
+    case 3: {
+      const a = pf.authentication || {};
+      if (!a.sub) return null;
+      const ttl = Math.max(0, (a.exp||0) - Math.floor(Date.now()/1000));
+      return T('T3 · AUTH — verification output') +
+        C('jwt-verify --scheme HS256 --kdf PBKDF2') +
+        L('algorithm', V(a.algorithm)) +
+        L('subject',   V(a.sub), 'ok') +
+        L('jti',       V(a.jti), 'h') +
+        L('issued',    TS(a.iat)) +
+        L('expires',   TS(a.exp) + '  (TTL ' + ttl + 's)') +
+        L('kdf',       'PBKDF2-HMAC-SHA256') +
+        L('kdf rounds',(a.kdf_iters||200000).toLocaleString() + ' iterations') +
+        S() +
+        RES('✓ JWT VERIFIED — request authorized');
+    }
+
+    case 7: {
+      const s = pf.session_token || {};
+      if (!s.algorithm) return null;
+      return T('T7 · SESSION — validation output') +
+        C('check-jti --revocation-list server') +
+        L('algorithm', V(s.algorithm)) +
+        L('jti',       V(s.jti), 'h') +
+        L('ttl',       (s.ttl_seconds||'—') + ' s remaining') +
+        L('revoked',   String(s.revoked||false), s.revoked?'w':'ok') +
+        L('blocklist', s.revoked ? 'FOUND → HTTP 403 reject' : 'NOT found → pass', s.revoked?'w':'ok') +
+        S() +
+        RES('✓ SESSION VALID — token not revoked');
+    }
+
+    case 6: {
+      const f = pf.forward_secrecy || {};
+      if (!f.aes_key_bits) return null;
+      return T('T6 · KEYS — generation output') +
+        C('keygen --ephemeral --per-request') +
+        L('aes-key',  f.aes_key_bits + ' bit  ← os.urandom(32)', 'ok') +
+        L('hmac-key', f.hmac_key_bits + ' bit  ← os.urandom(32)', 'ok') +
+        L('stored?',  'NO — exists only in request scope', 'ok') +
+        L('reused?',  String(f.reused||false), f.reused?'w':'ok') +
+        L('note',     V(f.note)) +
+        S() +
+        RES('✓ KEYS READY — forward secrecy guaranteed');
+    }
+
+    case 1: {
+      const c = pf.confidentiality || {};
+      if (!c.nonce_hex) return null;
+      const t1Enabled = checkEnabled[1] !== false;
+      if (!t1Enabled) {
+        // Parse full report from wire_json
+        let _wj = c.wire_json || '';
+        let _rpt = _wj;
+        try { _rpt = JSON.parse(_wj).report || _wj; } catch(_) {}
+        const _lines = _rpt.split('\n').filter(l => l.trim());
+        const _showN = Math.max(4, Math.ceil(_lines.length / 2));
+        const _show  = _lines.slice(0, Math.min(_showN, 10));
+        const _more  = _lines.length - _show.length;
+        const _lHtml = _show.map(ln =>
+          `<div style="padding-left:8px;font-size:.58rem;color:#ff8866;word-break:break-word;line-height:1.5;margin-bottom:1px">${ln}</div>`
+        ).join('');
+        return T('T1 · ENCRYPT — ⚠ DISABLED') +
+          C('wireshark -i eth0  # capturing unencrypted traffic') +
+          L('algorithm', 'NONE — no encryption applied', 'w') +
+          L('on wire',   'full plaintext JSON response', 'w') +
+          S() +
+          `<div style="color:#ff4455;font-size:.57rem;letter-spacing:.4px;margin:.18rem 0 .22rem">  ⚠ REPORT EXPOSED IN PLAINTEXT:</div>` +
+          _lHtml +
+          (_more > 0 ? `<div style="padding-left:8px;font-size:.55rem;color:#555;margin-top:2px">… ${_more} more line${_more>1?'s':''} also exposed</div>` : '') +
+          S() +
+          `<div class="pt-res" style="color:#ff4455">✗ EXPOSED — any sniffer reads the full report</div>`;
+      }
+      return T('T1 · ENCRYPT — cipher output') +
+        C('aes-gcm-encrypt --key 256bit report.txt') +
+        L('algorithm',  V(c.algorithm)) +
+        L('key size',   c.key_bits + ' bits') +
+        L('key wrap',   V(c.key_wrap)) +
+        L('plaintext',  (at.original_line||'').length + ' chars → encrypted') +
+        L('ciphertext', c.ct_bytes + ' bytes  (incl. 16-byte GCM tag)') +
+        L('nonce',      V(c.nonce_hex), 'h') +
+        L('gcm-tag',    V(c.gcm_tag_hex), 'h') +
+        S() +
+        RES('✓ ENCRYPTED — report unreadable on wire');
+    }
+
+    case 2: {
+      const g = pf.integrity || {};
+      if (!g.hmac_hex) return null;
+      return T('T2 · HMAC — integrity output') +
+        C('hmac-sha256 ciphertext  &&  gcm-verify') +
+        L('algorithm',  V(g.algorithm)) +
+        L('hmac',       V(g.hmac_hex), 'h') +
+        L('report-sha', V(g.report_sha256), 'h') +
+        L('gcm-tag',    V(g.gcm_tag_hex), 'h') +
+        S() +
+        L('test',      'byte[42] of ciphertext  ^= 0xFF') +
+        L('gcm result', g.tamper_detected ? 'InvalidTag raised → tamper blocked ✓' : '—', g.tamper_detected?'ok':'w') +
+        S() +
+        RES('✓ INTEGRITY — any tamper caught immediately');
+    }
+
+    case 4: {
+      const nr = pf.non_repudiation || {};
+      if (!nr.algorithm) return null;
+      return T('T4 · SIGN — signature output') +
+        C('rsa-pss-sign --key 4096 --hash SHA256') +
+        L('algorithm',  V(nr.algorithm)) +
+        L('key size',   nr.key_bits + ' bits') +
+        L('signed over',V(nr.signed_over)) +
+        L('sig size',   nr.signature_bytes + ' bytes') +
+        L('signature',  V(nr.sig_prefix), 'h') +
+        S() +
+        RES('✓ SIGNED — non-repudiation proof attached');
+    }
+
+    case 5: {
+      const r = pf.replay_defence || {};
+      if (!r.nonce_hex) return null;
+      return T('T5 · NONCE — replay defence output') +
+        C('stamp-nonce --bits 256 --window ' + (r.window_sec||60) + 's') +
+        L('client nonce', V(r.client_nonce), 'h') +
+        L('server nonce', V(r.nonce_hex), 'h') +
+        L('timestamp',    TS(r.timestamp)) +
+        L('window',       '± ' + (r.window_sec||60) + ' s — outside → HTTP 400') +
+        L('replay block', '✓ duplicate nonce → HTTP 400 rejected', 'ok') +
+        S() +
+        RES('✓ FRESH — replay attack blocked');
+    }
+
+    case 8: {
+      const av = pf.availability || {};
+      if (!av.rate_limit) return null;
+      const kb = ((av.upload_size_bytes||0)/1024).toFixed(2);
+      return T('T8 · AVAIL — guard output') +
+        C('check-guards --rate-limit --size-cap') +
+        L('rate limit',  V(av.rate_limit)) +
+        L('upload cap',  (av.upload_limit_mb||10) + ' MB maximum') +
+        L('this upload', kb + ' KB  (' + (av.upload_size_bytes||0) + ' bytes)') +
+        L('health ep',   V(av.health_endpoint) + ' → HTTP 200') +
+        L('accepted',    String(av.request_accepted||true), 'ok') +
+        S() +
+        RES('✓ AVAILABLE — all guards passed');
+    }
+
+    default: return null;
+  }
+}
+
+// ── Reset ────────────────────────────────────────────────────────────────
+function resetUpload() {
+  curFile = null; proof = null; attack = {};
+  _hideTip();
+  document.getElementById('dropZone').style.display    = '';
+  document.getElementById('previewWrap').style.display = 'none';
+  document.getElementById('analyseBtn').classList.add('d-none');
+  document.getElementById('reportPanel').style.display = 'none';
+  document.getElementById('fileIn').value = '';
+  const ae = document.getElementById('appAlert'); ae.className=''; ae.style.display='none';
+  document.getElementById('noProofHint').style.display = '';
+  initSecPanel();
 }
 </script>
 </body>

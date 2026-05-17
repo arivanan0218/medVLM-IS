@@ -1,0 +1,4 @@
+2026-05-15 21:04:36,182 [APP] INFO  Server RSA-4096 key loaded.
+2026-05-15 21:04:36,292 [APP] INFO  Registered user: demo
+2026-05-15 21:04:36,311 [APP] INFO  MedVLM-IS running at  http://127.0.0.1:5000
+2026-05-15 21:04:36,311 [APP] INFO  Demo account  \u2192  username: demo  |  password: Demo@12345
