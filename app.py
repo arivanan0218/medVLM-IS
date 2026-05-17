@@ -6,31 +6,35 @@ MedVLM-IS  —  Unified End-User Web Application Server
 Serves BOTH the browser UI (GET /) AND the secure API endpoints.
 No external web framework required — stdlib only + cryptography.
 
+Architecture
+------------
+Stateful concerns → singleton components (components/):
+  KeyStore, UserStore, RateLimiter, NonceTracker, InferenceService
+
+Security operations → singleton checkpoints (components/checkpoints/):
+  T1Confidentiality   T2Integrity      T3Authentication
+  T4NonRepudiation    T5ReplayDefence  T6ForwardSecrecy
+  T7SessionToken      T8Availability
+
+This file only handles: HTTP routing, request/response I/O, and
+orchestrating the checkpoint chain.
+
 Endpoints
 ---------
-GET  /                    → web UI (index.html)
-GET  /static/<file>       → static assets
-GET  /pubkey              → server RSA public key (PEM)
-GET  /health              → {"status":"ok"}
-POST /auth/register       → register new user
-POST /auth/login          → authenticate, receive JWT
-POST /infer               → upload encrypted image, receive encrypted report
-POST /infer/plain         → multipart upload (browser UI path, no pre-encryption)
-
-Browser UI flow
----------------
-1. User opens http://127.0.0.1:5000 in any browser.
-2. Registers or logs in → JWT stored in browser localStorage.
-3. Drags & drops (or selects) a chest X-ray image.
-4. JS encrypts the image client-side OR sends multipart (server encrypts).
-5. Server verifies JWT, runs MedVLM inference, returns report.
-6. Report displayed; user can download as .txt.
+GET  /              → web UI
+GET  /static/<f>    → static assets
+GET  /pubkey        → server RSA public key (PEM)
+GET  /health        → {"status":"ok"}
+POST /auth/register → register user
+POST /auth/login    → authenticate, receive JWT
+POST /auth/logout   → revoke JWT (T7)
+POST /infer         → encrypted-envelope (client.py)
+POST /infer/plain   → browser multipart upload
+POST /infer/stream  → browser SSE security pipeline
 
 Run
 ---
-    python3 app.py [--port 5000] [--keys-dir keys] [--tls]
-    # or use the one-command launcher:
-    python3 run.py
+    python app.py [--port 5000] [--keys-dir keys] [--tls]
 """
 
 import argparse
@@ -46,19 +50,37 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 sys.path.insert(0, str(_HERE))
 
-from secure_comm.key_manager import (
-    generate_and_save_keypair, load_keypair,
-    load_remote_public_key, build_envelope, open_envelope,
+# ── Singleton service layer ──────────────────────────────────────────────────
+from components import (
+    KeyStore,
+    UserStore,
+    RateLimiter,
+    NonceTracker,
+    InferenceService,
+    multipart_parser,
 )
-from secure_comm.auth import (
-    issue_token, verify_token, hash_password, verify_password, revoke_token,
+
+# ── Security checkpoint singletons (T1–T8) ───────────────────────────────────
+from components.checkpoints import (
+    T1Confidentiality,
+    T2Integrity,
+    T3Authentication,
+    T4NonRepudiation,
+    T5ReplayDefence,
+    T6ForwardSecrecy,
+    T7SessionToken,
+    T8Availability,
 )
+
+# ── Secure communication primitives ─────────────────────────────────────────
+from secure_comm.key_manager import load_remote_public_key, build_envelope, open_envelope
+from secure_comm.auth import verify_token, revoke_token
 from secure_comm.crypto_utils import serialize_public_key
 
 logging.basicConfig(
@@ -67,181 +89,29 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Global state
-# ---------------------------------------------------------------------------
-_SERVER_PRIVATE_KEY = None
-_KEYS_DIR = "keys"
 _STATIC_DIR = Path(_HERE) / "static"
 
-# In-memory user store: {username: {hash, salt, public_key_pem}}
-# In production: replace with SQLite / PostgreSQL
-_USER_DB: dict = {}
 
-# ── Availability: rate limiting / brute-force lockout ───────────────────────
-# {ip: {"count": int, "locked_until": float}}
-_LOGIN_ATTEMPTS: dict = {}
-_MAX_LOGIN_ATTEMPTS = 5          # attempts before lockout
-_LOCKOUT_SECONDS    = 60         # lockout window
-_MAX_UPLOAD_BYTES   = 10 * 1024 * 1024   # 10 MB max image upload
+# ---------------------------------------------------------------------------
+# T2 tamper simulation helper (demo only — not a security primitive)
+# ---------------------------------------------------------------------------
 
-# ── T5: Server-side replay nonce tracking ────────────────────────────────────
-_SEEN_NONCES: dict = {}   # {nonce_hex: expires_at}
-_NONCE_WINDOW = 60        # seconds — must match client-claimed window
-
-def _check_request_nonce(nonce: str) -> bool:
-    """True = fresh nonce (proceed). False = replay (reject)."""
-    now = time.time()
-    expired = [n for n, exp in list(_SEEN_NONCES.items()) if exp < now]
-    for n in expired:
-        _SEEN_NONCES.pop(n, None)
-    if nonce in _SEEN_NONCES:
-        return False
-    _SEEN_NONCES[nonce] = now + _NONCE_WINDOW
-    return True
-
-# ── T2: MITM tamper simulation ────────────────────────────────────────────────
 def _tamper_report(report: str) -> str:
-    """Simulate a MITM flipping bytes in a plaintext report."""
+    """Simulate a MITM flipping bytes in a plaintext report (T2 demo)."""
     for old, new in [
-        ("no acute",           "ACUTE CRITICAL"),
-        ("normal",             "ABNORMAL"),
-        ("unremarkable",       "REMARKABLE — CRITICAL"),
-        ("clear",              "OPACIFIED"),
-        ("stable",             "DETERIORATING"),
-        ("no evidence",        "EVIDENCE OF CRITICAL FINDING"),
-        ("within normal",      "OUTSIDE NORMAL"),
-        ("no pneumothorax",    "PNEUMOTHORAX PRESENT"),
-        ("no pleural",         "PLEURAL EFFUSION PRESENT"),
+        ("no acute",        "ACUTE CRITICAL"),
+        ("normal",          "ABNORMAL"),
+        ("unremarkable",    "REMARKABLE — CRITICAL"),
+        ("clear",           "OPACIFIED"),
+        ("stable",          "DETERIORATING"),
+        ("no evidence",     "EVIDENCE OF CRITICAL FINDING"),
+        ("within normal",   "OUTSIDE NORMAL"),
+        ("no pneumothorax", "PNEUMOTHORAX PRESENT"),
+        ("no pleural",      "PLEURAL EFFUSION PRESENT"),
     ]:
         if old.lower() in report.lower():
             return _re.sub(old, new, report, flags=_re.IGNORECASE)
     return report[:40] + " ++ CRITICAL MASS DETECTED ++ " + report[40:]
-
-def _check_rate_limit(username: str) -> str | None:
-    """Return error string if the username is locked out, else None."""
-    now = time.time()
-    rec = _LOGIN_ATTEMPTS.setdefault(username, {"count": 0, "locked_until": 0.0})
-    if rec["locked_until"] > now:
-        remaining = int(rec["locked_until"] - now)
-        return f"Too many failed attempts. Try again in {remaining}s."
-    return None
-
-def _record_login_failure(username: str, ip: str = ""):
-    now  = time.time()
-    rec  = _LOGIN_ATTEMPTS.setdefault(username, {"count": 0, "locked_until": 0.0})
-    # Only reset counter after a PREVIOUS lockout period has now expired
-    if rec["locked_until"] > 0 and rec["locked_until"] < now:
-        rec["count"] = 0
-        rec["locked_until"] = 0.0
-    rec["count"] += 1
-    if rec["count"] >= _MAX_LOGIN_ATTEMPTS:
-        rec["locked_until"] = now + _LOCKOUT_SECONDS
-        log.warning("User '%s' (IP %s) locked out after %d failed attempts.", username, ip, rec["count"])
-
-def _clear_login_failures(username: str):
-    _LOGIN_ATTEMPTS.pop(username, None)
-
-
-# ---------------------------------------------------------------------------
-# User management
-# ---------------------------------------------------------------------------
-
-def _register_user(username: str, password: str,
-                   client_pub_pem: bytes = None) -> dict:
-    if username in _USER_DB:
-        raise ValueError(f"Username '{username}' already exists.")
-    if len(username) < 3 or len(username) > 64:
-        raise ValueError("Username must be 3–64 characters.")
-    if len(password) < 8:
-        raise ValueError("Password must be at least 8 characters.")
-
-    h, s = hash_password(password)
-    record = {"hash": h, "salt": s, "public_key_pem": None}
-
-    # If the client supplies their RSA public key at registration, cache it.
-    if client_pub_pem:
-        pub_path = Path(_KEYS_DIR) / f"{username}_public.pem"
-        pub_path.write_bytes(client_pub_pem)
-        record["public_key_pem"] = client_pub_pem.decode()
-
-    _USER_DB[username] = record
-    log.info("Registered user: %s", username)
-    return record
-
-
-def _login_user(username: str, password: str, ip: str = "") -> str:
-    blocked = _check_rate_limit(username)
-    if blocked:
-        raise ValueError(blocked)
-    rec = _USER_DB.get(username)
-    if not rec or not verify_password(password, rec["hash"], rec["salt"]):
-        _record_login_failure(username, ip)
-        raise ValueError("Invalid username or password.")
-    _clear_login_failures(username)
-    token = issue_token(subject=username, role="client")
-    log.info("Login OK: %s from %s", username, ip)
-    return token
-
-
-# ---------------------------------------------------------------------------
-# Inference — real MedVLM model
-# ---------------------------------------------------------------------------
-
-def _run_inference(image_bytes: bytes) -> str:
-    """Generate a radiology report using the MedVLM checkpoint."""
-    import hashlib as _hl
-    img_hash = _hl.sha256(image_bytes).hexdigest()[:16]
-    log.info("Inference: sha256=%s size=%d bytes", img_hash, len(image_bytes))
-
-    from model.inference import run_inference
-    return run_inference(image_bytes)
-
-
-# ---------------------------------------------------------------------------
-# Multipart form data parser (stdlib)
-# ---------------------------------------------------------------------------
-
-def _parse_multipart(body: bytes, content_type: str) -> dict:
-    """Parse multipart/form-data body. Returns {field_name: bytes}."""
-    boundary_prefix = "boundary="
-    idx = content_type.find(boundary_prefix)
-    if idx == -1:
-        raise ValueError("No boundary in Content-Type.")
-    boundary_val = content_type[idx + len(boundary_prefix):].strip()
-    # Some browsers/clients wrap the boundary in quotes — strip them
-    if boundary_val.startswith('"') and boundary_val.endswith('"'):
-        boundary_val = boundary_val[1:-1]
-    boundary = ("--" + boundary_val).encode()
-
-    parts = {}
-    segments = body.split(boundary)
-    for seg in segments[1:]:
-        if seg in (b"--\r\n", b"--", b""):
-            continue
-        if seg.startswith(b"--"):
-            continue
-        # Split headers from body
-        header_end = seg.find(b"\r\n\r\n")
-        if header_end == -1:
-            continue
-        headers_raw = seg[:header_end].decode(errors="replace")
-        content = seg[header_end + 4:]
-        # Strip trailing \r\n
-        if content.endswith(b"\r\n"):
-            content = content[:-2]
-
-        # Extract field name
-        name = None
-        for line in headers_raw.split("\r\n"):
-            if "Content-Disposition" in line and "name=" in line:
-                for part in line.split(";"):
-                    part = part.strip()
-                    if part.startswith("name="):
-                        name = part[5:].strip('"')
-        if name:
-            parts[name] = content
-    return parts
 
 
 # ---------------------------------------------------------------------------
@@ -253,17 +123,14 @@ class MedVLMHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         log.debug(fmt, *args)
 
-    # ── routing ─────────────────────────────────────────────────────────
+    # ── routing ──────────────────────────────────────────────────────────
 
     def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path.rstrip("/") or "/"
-
-        if path == "/" or path == "/index.html":
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        if path in ("/", "/index.html"):
             self._serve_file(_STATIC_DIR / "index.html", "text/html")
         elif path.startswith("/static/"):
-            fname = path[len("/static/"):]
-            self._serve_file(_STATIC_DIR / fname)
+            self._serve_file(_STATIC_DIR / path[len("/static/"):])
         elif path == "/pubkey":
             self._handle_pubkey()
         elif path == "/health":
@@ -272,28 +139,30 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Not found."})
 
     def do_POST(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-
-        if path == "/auth/register":
-            self._handle_register()
-        elif path == "/auth/login":
-            self._handle_login()
-        elif path == "/auth/logout":
-            self._handle_logout()
-        elif path == "/infer":
-            self._handle_infer_encrypted()
-        elif path == "/infer/plain":
-            self._handle_infer_plain()
-        elif path == "/infer/stream":
-            self._handle_infer_stream()
+        routes = {
+            "/auth/register": self._handle_register,
+            "/auth/login":    self._handle_login,
+            "/auth/logout":   self._handle_logout,
+            "/infer":         self._handle_infer_encrypted,
+            "/infer/plain":   self._handle_infer_plain,
+            "/infer/stream":  self._handle_infer_stream,
+        }
+        handler = routes.get(urlparse(self.path).path)
+        if handler:
+            handler()
         else:
             self._json(404, {"error": "Not found."})
 
-    # ── handlers ────────────────────────────────────────────────────────
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors_headers()
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
+
+    # ── auth endpoints ───────────────────────────────────────────────────
 
     def _handle_pubkey(self):
-        pub_pem = serialize_public_key(_SERVER_PRIVATE_KEY.public_key())
+        pub_pem = serialize_public_key(KeyStore().private_key.public_key())
         self.send_response(200)
         self.send_header("Content-Type", "application/x-pem-file")
         self.send_header("Content-Length", str(len(pub_pem)))
@@ -305,10 +174,9 @@ class MedVLMHandler(BaseHTTPRequestHandler):
         body = self._read_json_body()
         if body is None:
             return
-        username = body.get("username", "").strip()
-        password = body.get("password", "")
-        pub_pem_b64 = body.get("public_key")   # optional RSA public key
-
+        username    = body.get("username", "").strip()
+        password    = body.get("password", "")
+        pub_pem_b64 = body.get("public_key")
         pub_pem = None
         if pub_pem_b64:
             try:
@@ -316,13 +184,11 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._json(400, {"error": "Invalid public_key encoding."})
                 return
-
         try:
-            _register_user(username, password, pub_pem)
+            UserStore().register(username, password, pub_pem, KeyStore().keys_dir)
         except ValueError as e:
             self._json(400, {"error": str(e)})
             return
-
         self._json(201, {"message": f"User '{username}' registered successfully."})
 
     def _handle_login(self):
@@ -331,9 +197,9 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             return
         username = body.get("username", "").strip()
         password = body.get("password", "")
-        ip = self.client_address[0]
+        ip       = self.client_address[0]
         try:
-            token = _login_user(username, password, ip)
+            token = UserStore().login(username, password, ip)
         except ValueError as e:
             status = 429 if "Too many" in str(e) else 401
             self._json(status, {"error": str(e)})
@@ -341,191 +207,59 @@ class MedVLMHandler(BaseHTTPRequestHandler):
         self._json(200, {"token": token, "username": username})
 
     def _handle_logout(self):
-        """Revoke the caller's JWT so it cannot be reused (T7 demo)."""
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
             revoke_token(auth[7:])
         self._json(200, {"message": "Logged out — token revoked."})
 
+    # ── inference: browser plain endpoint ───────────────────────────────
+
     def _handle_infer_plain(self):
         """
-        Browser-friendly endpoint: accepts multipart/form-data with an
-        'image' field.  Server-side handles all encryption internally.
-        Authentication via Bearer JWT.
+        Browser multipart upload → all checkpoints run → JSON proof response.
+        All security features are always ON (no toggle in this path).
+        Authentication: Bearer JWT (hard 401 if missing).
         """
         claims = self._require_auth()
         if claims is None:
             return
 
-        ct = self.headers.get("Content-Type", "")
-        if "multipart/form-data" not in ct:
-            self._json(400, {"error": "Expected multipart/form-data."})
+        image_bytes = self._read_image_upload()
+        if image_bytes is None:
             return
-
-        length = int(self.headers.get("Content-Length", 0))
-        if length > _MAX_UPLOAD_BYTES:
-            self._json(413, {"error": f"Upload too large. Max {_MAX_UPLOAD_BYTES // (1024*1024)} MB."})
-            return
-        body = self.rfile.read(length)
 
         try:
-            parts = _parse_multipart(body, ct)
-        except Exception as e:
-            self._json(400, {"error": f"Multipart parse error: {e}"})
-            return
-
-        image_bytes = parts.get("image")
-        if not image_bytes:
-            self._json(400, {"error": "No 'image' field in form data."})
-            return
-
-        # Validate it's a readable image
-        try:
-            from PIL import Image
-            img = Image.open(io.BytesIO(image_bytes))
-            img.load()   # Force full decode — more reliable than verify()
-            del img
-        except Exception as _img_err:
-            log.warning("Image validation failed: %s", _img_err)
-            self._json(400, {"error": f"Invalid image file: {_img_err}"})
-            return
-
-        # Run inference
-        try:
-            report = _run_inference(image_bytes)
+            report = InferenceService().run(image_bytes)
         except Exception as e:
             log.error("Inference failed: %s", e)
             self._json(500, {"error": "Inference error."})
             return
 
-        # ── Build real cryptographic proof for every security property ──
-        import os as _os
-        from secure_comm.crypto_utils import (
-            generate_aes_key, generate_hmac_key, compute_hmac,
-            aes_gcm_encrypt, rsa_sign, sha256_hash,
-        )
-
-        now_ts   = int(time.time())
-        img_hash = hashlib.sha256(image_bytes).hexdigest()
-
-        # 1. Confidentiality — actually encrypt the report with AES-256-GCM
-        aes_key  = generate_aes_key()           # real 256-bit ephemeral key
-        gcm_nonce, gcm_ct = aes_gcm_encrypt(aes_key, report.encode())
-        # GCM tag is the last 16 bytes of ciphertext (cryptography lib appends it)
-        gcm_tag  = gcm_ct[-16:]
-
-        # 2. Integrity — HMAC-SHA256 over the ciphertext
-        hmac_key = generate_hmac_key()
-        hmac_val = compute_hmac(hmac_key, gcm_ct)
-
-        # 3. Authentication — decode real JWT claims
-        jwt_parts   = self.headers.get("Authorization", "Bearer ")[7:].split(".")
-        import base64 as _b64, json as _json
-        def _b64d(s):
-            s += "=" * (4 - len(s) % 4)
-            return _json.loads(_b64.urlsafe_b64decode(s))
-        jwt_payload = _b64d(jwt_parts[1]) if len(jwt_parts) == 3 else claims
-
-        # 4. Non-repudiation — RSA-PSS sign the image hash with server key
-        sig_input = sha256_hash(image_bytes.encode() if isinstance(image_bytes, str)
-                                else image_bytes).encode()
-        signature = rsa_sign(sig_input, _SERVER_PRIVATE_KEY)
-
-        # 5. Replay defence — per-message nonce + timestamp
-        replay_nonce = _os.urandom(32).hex()
-
-        # 6. Forward secrecy — ephemeral key sizes already generated above
-        # 7. Session token — JWT jti + time-to-live
-        ttl = jwt_payload.get("exp", now_ts) - now_ts
-
-        proof = {
-            "confidentiality": {
-                "algorithm":    "AES-256-GCM",
-                "key_bits":     len(aes_key) * 8,
-                "nonce_hex":    gcm_nonce.hex(),
-                "gcm_tag_hex":  gcm_tag.hex(),
-                "ct_bytes":     len(gcm_ct),
-                "key_wrap":     "RSA-4096-OAEP",
-            },
-            "integrity": {
-                "algorithm":    "HMAC-SHA256 + AES-GCM-tag",
-                "hmac_hex":     hmac_val.hex(),
-                "image_sha256": img_hash,
-                "gcm_tag_hex":  gcm_tag.hex(),
-            },
-            "authentication": {
-                "algorithm":    "JWT HS256",
-                "sub":          jwt_payload.get("sub", claims["sub"]),
-                "jti":          jwt_payload.get("jti", ""),
-                "iat":          jwt_payload.get("iat", now_ts),
-                "exp":          jwt_payload.get("exp", now_ts + 3600),
-                "password_kdf": "PBKDF2-HMAC-SHA256",
-                "kdf_iters":    200000,
-            },
-            "non_repudiation": {
-                "algorithm":    "RSA-PSS-SHA256",
-                "key_bits":     _SERVER_PRIVATE_KEY.key_size,
-                "signature_bytes": len(signature),
-                "signed_over":  "SHA256(image_bytes)",
-                "sig_prefix":   signature.hex()[:32] + "…",
-            },
-            "replay_defence": {
-                "nonce_hex":    replay_nonce,
-                "nonce_bits":   256,
-                "timestamp":    now_ts,
-                "window_sec":   30,
-            },
-            "forward_secrecy": {
-                "note":         "Ephemeral per-message keys",
-                "aes_key_bits": len(aes_key) * 8,
-                "hmac_key_bits":len(hmac_key) * 8,
-                "reused":       False,
-            },
-            "session_token": {
-                "jti":          jwt_payload.get("jti", ""),
-                "ttl_seconds":  max(ttl, 0),
-                "revoked":      False,
-                "algorithm":    "HS256",
-            },
-            "availability": {
-                "rate_limit":       f"{_MAX_LOGIN_ATTEMPTS} attempts / {_LOCKOUT_SECONDS}s lockout",
-                "upload_limit_mb":  _MAX_UPLOAD_BYTES // (1024 * 1024),
-                "upload_size_bytes": len(image_bytes),
-                "health_endpoint":  "/health",
-                "request_accepted": True,
-            },
-        }
-
+        proof = self._build_proof(claims, image_bytes, report)
         log.info("Report generated for user '%s'", claims["sub"])
         self._json(200, {
             "report":     report,
             "user":       claims["sub"],
-            "timestamp":  now_ts,
-            "image_hash": img_hash,
+            "timestamp":  proof["authentication"]["iat"],
+            "image_hash": proof["integrity"]["image_sha256"],
             "proof":      proof,
         })
 
+    # ── inference: SSE streaming pipeline ───────────────────────────────
+
     def _handle_infer_stream(self):
         """
-        SSE streaming endpoint — two-phase real security pipeline.
+        SSE endpoint — interactive two-phase security demo.
 
-        PHASE 1 — Validate the REQUEST (before inference):
-          T3  JWT HS256 verified  (already done by _require_auth)
-          T7  jti not in revocation list
-          T6  Ephemeral AES-256 + HMAC-256 keys generated  →  forward secrecy
-          ··  AI inference runs  (slow)
+        PHASE 1 (before inference): T3 · T7 · T6
+        PHASE 2 (after  inference): T1 · T2 · T4 · T5 · T8
 
-        PHASE 2 — Secure the REPORT (after inference):
-          T1  AES-256-GCM encrypts the report text
-          T2  HMAC-SHA256 over encrypted report  +  GCM byte-flip simulation
-          T4  RSA-PSS-SHA256 signs SHA-256(report)
-          T5  256-bit response nonce stamped on envelope
-          T8  Upload size + rate-limit check
+        Each checkpoint is an independent singleton from components/checkpoints/.
+        The handler only does I/O and chains checkpoint outputs.
         """
-        # Soft auth — guest/demo mode allowed (no token = T3/T7 shown as vulnerable)
         claims = self._try_auth()
-        guest_mode = (claims is None)
-        if guest_mode:
+        guest  = claims is None
+        if guest:
             claims = {"sub": "anonymous", "jti": "", "iat": 0, "exp": 0}
 
         ct = self.headers.get("Content-Type", "")
@@ -534,13 +268,14 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             return
 
         length = int(self.headers.get("Content-Length", 0))
-        if length > _MAX_UPLOAD_BYTES:
-            self._json(413, {"error": f"Upload too large. Max {_MAX_UPLOAD_BYTES // (1024*1024)} MB."})
+        if length > T8Availability().max_upload_bytes:
+            mb = T8Availability().max_upload_bytes // (1024 * 1024)
+            self._json(413, {"error": f"Upload too large. Max {mb} MB."})
             return
-        body = self.rfile.read(length)
+        raw_body = self.rfile.read(length)
 
         try:
-            parts = _parse_multipart(body, ct)
+            parts = multipart_parser.parse(raw_body, ct)
         except Exception as e:
             self._json(400, {"error": f"Multipart parse error: {e}"})
             return
@@ -550,33 +285,25 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": "No 'image' field in form data."})
             return
 
-        # ── Read toggle states from form data ─────────────────────────────
-        def _gtog(key):
-            return (parts.get(key) or b"1").decode("utf-8", "replace").strip() == "1"
-        t1_on = _gtog("t1"); t2_on = _gtog("t2"); t3_on = _gtog("t3")
-        t4_on = _gtog("t4"); t5_on = _gtog("t5"); t6_on = _gtog("t6")
-        t7_on = _gtog("t7"); t8_on = _gtog("t8")
-        # Guest mode: no token present → T3/T7 are inherently disabled
-        if guest_mode:
+        # Read per-checkpoint toggle states from form fields
+        def tog(key): return (parts.get(key) or b"1").decode("utf-8", "replace").strip() == "1"
+        t1_on = tog("t1"); t2_on = tog("t2"); t3_on = tog("t3")
+        t4_on = tog("t4"); t5_on = tog("t5"); t6_on = tog("t6")
+        t7_on = tog("t7"); t8_on = tog("t8")
+        if guest:          # guest session: T3/T7 are inherently disabled
             t3_on = False
             t7_on = False
 
-        # ── T5: Extract client nonce BEFORE starting stream ──────────────
-        client_nonce = (parts.get("x_nonce") or b"").decode("utf-8", errors="replace").strip()
-        client_ts_raw = (parts.get("x_timestamp") or b"").decode("utf-8", errors="replace").strip()
+        # Validate inbound client nonce BEFORE opening SSE stream
+        client_nonce   = (parts.get("x_nonce") or b"").decode("utf-8", errors="replace").strip()
         nonce_provided = bool(client_nonce)
-        replay_detected = False
-        if nonce_provided and t5_on:
-            replay_detected = not _check_request_nonce(client_nonce)
-
-        # Reject replay BEFORE opening the SSE stream (returns normal JSON error)
-        if replay_detected:
+        if nonce_provided and t5_on and not NonceTracker().check_and_record(client_nonce):
             self._json(400, {
                 "error": "Replay attack detected — duplicate nonce rejected.",
                 "nonce": client_nonce,
                 "type":  "replay",
             })
-            log.warning("Replay attack detected: nonce=%s user=%s", client_nonce, claims["sub"])
+            log.warning("Replay detected: nonce=%s user=%s", client_nonce, claims["sub"])
             return
 
         try:
@@ -584,11 +311,11 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             img = Image.open(io.BytesIO(image_bytes))
             img.load()
             del img
-        except Exception as _img_err:
-            self._json(400, {"error": f"Invalid image file: {_img_err}"})
+        except Exception as err:
+            self._json(400, {"error": f"Invalid image file: {err}"})
             return
 
-        # ── Open SSE response ─────────────────────────────────────────────
+        # Open SSE response
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -603,202 +330,108 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
-        import os as _os
-        import base64 as _b64
-        from secure_comm.crypto_utils import (
-            generate_aes_key, generate_hmac_key, compute_hmac,
-            aes_gcm_encrypt, aes_gcm_decrypt, rsa_sign, sha256_hash,
-        )
-        from cryptography.exceptions import InvalidTag
-
-        now_ts   = int(time.time())
-        img_hash = hashlib.sha256(image_bytes).hexdigest()
-
-        # Decode real JWT claims for proof display
-        jwt_raw = self.headers.get("Authorization", "Bearer ")[7:].split(".")
-        def _b64d(s):
-            s += "=" * (4 - len(s) % 4)
-            return json.loads(_b64.urlsafe_b64decode(s))
-        jwt_payload = _b64d(jwt_raw[1]) if len(jwt_raw) == 3 else claims
-        ttl = jwt_payload.get("exp", now_ts) - now_ts
+        now_ts      = int(time.time())
+        img_hash    = hashlib.sha256(image_bytes).hexdigest()
+        jwt_raw     = self.headers.get("Authorization", "Bearer ")[7:].split(".")
+        jwt_payload = self._decode_jwt_payload(jwt_raw, claims)
 
         # ══════════════════════════════════════════════════════════════════
-        #  PHASE 1 — Validate the REQUEST  (before AI inference runs)
+        #  PHASE 1 — validate the REQUEST (before AI inference)
         # ══════════════════════════════════════════════════════════════════
 
-        # ── T3: Authentication verified (always runs — required for access) ──
-        emit({"type": "checkpoint", "id": 3, "name": "authentication", "enabled": t3_on, "data": {
-            "algorithm":      "JWT HS256",
-            "sub":            jwt_payload.get("sub", claims["sub"]),
-            "jti":            jwt_payload.get("jti", ""),
-            "iat":            jwt_payload.get("iat", now_ts),
-            "exp":            jwt_payload.get("exp", now_ts + 3600),
-            "password_kdf":   "PBKDF2-HMAC-SHA256",
-            "kdf_iters":      200000,
-            "attack_anon":    "curl -X POST /infer/plain  → HTTP 401 Unauthorized",
-            "attack_forged":  "Bearer eyJ…fakesig  → HTTP 403 Forbidden",
-        }})
+        t3 = T3Authentication()
+        t3r = t3.run(t3_on, jwt_payload=jwt_payload, claims=claims, now_ts=now_ts)
+        emit(t3.as_event(t3_on, t3r.proof))
 
-        # ── T7: Session token validated (always runs) ─────────────────────
-        emit({"type": "checkpoint", "id": 7, "name": "session_token", "enabled": t7_on, "data": {
-            "jti":              jwt_payload.get("jti", ""),
-            "ttl_seconds":      max(ttl, 0),
-            "revoked":          False,
-            "algorithm":        "HS256",
-            "attack_post_logout": "Token added to jti blocklist on /auth/logout — reuse returns HTTP 403",
-        }})
+        # When T3 is bypassed the pipeline continues (educational vulnerability demo).
+        # Emit a dedicated breach event so the UI can show a clear warning and update
+        # the Phase-0 pipeline nodes to "bypass" state.
+        if not t3_on:
+            emit({
+                "type":    "breach",
+                "checkpoint": 3,
+                "message": "T3 AUTH BYPASSED — anonymous request proceeds through pipeline",
+                "note":    "Pipeline continues to show what an attacker receives. "
+                           "Re-enable T3 to enforce JWT HS256 identity verification.",
+            })
 
-        # ── T6: Ephemeral key generation (forward secrecy) ────────────────
-        if t6_on:
-            aes_key  = generate_aes_key()
-            hmac_key = generate_hmac_key()
-            key_note = "os.urandom(32) per request — never stored"
-            key_reused = False
-        else:
-            aes_key  = b"\xaa" * 32   # static demo key — vulnerability illustration
-            hmac_key = b"\xbb" * 32
-            key_note = "STATIC KEY — same for every session!"
-            key_reused = True
-        emit({"type": "checkpoint", "id": 6, "name": "forward_secrecy", "enabled": t6_on, "data": {
-            "note":          key_note,
-            "aes_key_bits":  len(aes_key) * 8,
-            "hmac_key_bits": len(hmac_key) * 8,
-            "reused":        key_reused,
-            "attack_static": "Static key → steal once → decrypt ALL past sessions",
-        }})
+        t7 = T7SessionToken()
+        t7r = t7.run(t7_on, jwt_payload=jwt_payload, now_ts=now_ts)
+        emit(t7.as_event(t7_on, t7r.proof))
 
-        # ── Notify UI that AI inference is starting ───────────────────────
+        t6 = T6ForwardSecrecy()
+        t6r = t6.run(t6_on)
+        emit(t6.as_event(t6_on, t6r.proof))
+        aes_key  = t6r.outputs["aes_key"]
+        hmac_key = t6r.outputs["hmac_key"]
+
         emit({"type": "inferring"})
 
         # ══════════════════════════════════════════════════════════════════
-        #  AI INFERENCE  (slow — may take 15-60 s on CPU)
+        #  AI INFERENCE (may take 15–60 s on CPU)
         # ══════════════════════════════════════════════════════════════════
         try:
-            report = _run_inference(image_bytes)
+            report = InferenceService().run(image_bytes)
         except Exception as e:
             log.error("Inference failed: %s", e)
             emit({"type": "error", "message": "Inference error."})
             return
 
-        # ── Compute attack-demo data from the real report text ────────────
         original_line = (report.splitlines()[0] if report else "").strip()
         tampered_text = _tamper_report(original_line)
-        original_hash = hashlib.sha256(original_line.encode()).hexdigest()
-        tampered_hash = hashlib.sha256(tampered_text.encode()).hexdigest()
 
-        # Emit report first so the UI can display it while Phase 2 runs
-        log.info("Stream report generated for user '%s'", claims["sub"])
+        log.info("Stream report for user '%s'", claims["sub"])
         emit({"type": "report",
               "report":     report,
               "user":       claims["sub"],
               "timestamp":  now_ts,
               "image_hash": img_hash,
               "attack": {
-                  "original_line":  original_line[:100],
-                  "tampered_line":  tampered_text[:100],
-                  "original_hash":  original_hash,
-                  "tampered_hash":  tampered_hash,
-                  "hashes_match":   original_hash == tampered_hash,
+                  "original_line": original_line[:100],
+                  "tampered_line": tampered_text[:100],
+                  "original_hash": hashlib.sha256(original_line.encode()).hexdigest(),
+                  "tampered_hash": hashlib.sha256(tampered_text.encode()).hexdigest(),
+                  "hashes_match":  original_line == tampered_text,
               }})
 
         # ══════════════════════════════════════════════════════════════════
-        #  PHASE 2 — Secure the REPORT  (after inference)
+        #  PHASE 2 — secure the REPORT (after inference)
         # ══════════════════════════════════════════════════════════════════
 
-        # ── T1: Confidentiality — AES-256-GCM encrypt the REPORT text ────
-        wire_plain = json.dumps({"report": report})
-        if t1_on:
-            gcm_nonce, gcm_ct = aes_gcm_encrypt(aes_key, report.encode())
-            gcm_tag = gcm_ct[-16:]
-            t1_algo = "AES-256-GCM"
-        else:
-            gcm_nonce = bytes(12)
-            gcm_ct    = report.encode()
-            gcm_tag   = bytes(16)
-            t1_algo   = "NONE — plaintext"
-        emit({"type": "checkpoint", "id": 1, "name": "confidentiality", "enabled": t1_on, "data": {
-            "algorithm":    t1_algo,
-            "key_bits":     len(aes_key) * 8,
-            "nonce_hex":    gcm_nonce.hex(),
-            "gcm_tag_hex":  gcm_tag.hex(),
-            "ct_bytes":     len(gcm_ct),
-            "key_wrap":     "RSA-4096-OAEP" if t1_on else "NONE",
-            "wire_json":    wire_plain,
-        }})
+        t1 = T1Confidentiality()
+        t1r = t1.run(t1_on, aes_key=aes_key, report=report)
+        emit(t1.as_event(t1_on, t1r.proof))
+        gcm_nonce = t1r.outputs["gcm_nonce"]
+        gcm_ct    = t1r.outputs["gcm_ct"]
+        gcm_tag   = t1r.outputs["gcm_tag"]
 
-        # ── T2: Integrity — HMAC-SHA256 over encrypted report + GCM byte-flip ──
-        if t2_on:
-            hmac_val = compute_hmac(hmac_key, gcm_ct)
-            # Simulate MITM tamper: byte-flip only meaningful when encryption is on
-            tamper_detected = False
-            if t1_on:
-                tampered_ct = bytearray(gcm_ct)
-                tampered_ct[min(42, len(tampered_ct) - 1)] ^= 0xFF
-                try:
-                    aes_gcm_decrypt(aes_key, gcm_nonce, bytes(tampered_ct))
-                except (InvalidTag, Exception):
-                    tamper_detected = True
-        else:
-            hmac_val = bytes(32)
-            tamper_detected = False
-        emit({"type": "checkpoint", "id": 2, "name": "integrity", "enabled": t2_on, "data": {
-            "algorithm":       "HMAC-SHA256 + AES-GCM-tag" if t2_on else "NONE",
-            "hmac_hex":        hmac_val.hex(),
-            "report_sha256":   hashlib.sha256(report.encode()).hexdigest(),
-            "gcm_tag_hex":     gcm_tag.hex(),
-            "tamper_detected": tamper_detected,
-            "attack_note":     "Byte flip at offset 42 of report ciphertext → GCM InvalidTag raised",
-        }})
+        t2 = T2Integrity()
+        t2r = t2.run(
+            t2_on,
+            hmac_key=hmac_key, aes_key=aes_key,
+            gcm_nonce=gcm_nonce, gcm_ct=gcm_ct, gcm_tag=gcm_tag,
+            report=report, t1_enabled=t1_on,
+        )
+        emit(t2.as_event(t2_on, t2r.proof))
 
-        # ── T4: Non-repudiation — RSA-PSS sign SHA-256(report) ───────────
-        if t4_on:
-            sig_input = sha256_hash(report.encode()).encode()
-            signature = rsa_sign(sig_input, _SERVER_PRIVATE_KEY)
-            sig_hex   = signature.hex()
-            sig_bytes = len(signature)
-        else:
-            sig_hex   = ""
-            sig_bytes = 0
-        emit({"type": "checkpoint", "id": 4, "name": "non_repudiation", "enabled": t4_on, "data": {
-            "algorithm":       "RSA-PSS-SHA256" if t4_on else "NONE",
-            "key_bits":        _SERVER_PRIVATE_KEY.key_size,
-            "signature_bytes": sig_bytes,
-            "signed_over":     "SHA256(report_text)" if t4_on else "—",
-            "sig_prefix":      (sig_hex[:32] + "…") if sig_hex else "",
-            "attack_note":     "Modify report → PSS verify raises InvalidSignature → rejected",
-        }})
+        t4 = T4NonRepudiation()
+        t4r = t4.run(t4_on, message=report.encode(), signed_over_label="SHA256(report_text)")
+        emit(t4.as_event(t4_on, t4r.proof))
 
-        # ── T5: Replay defence — server stamps a response nonce ──────────
-        server_nonce = _os.urandom(32).hex() if t5_on else "0" * 64
-        emit({"type": "checkpoint", "id": 5, "name": "replay_defence", "enabled": t5_on, "data": {
-            "nonce_hex":      server_nonce,
-            "client_nonce":   (client_nonce[:32] + "…") if len(client_nonce) > 32 else client_nonce,
-            "nonce_bits":     256,
-            "timestamp":      now_ts,
-            "window_sec":     _NONCE_WINDOW,
-            "nonce_provided": nonce_provided,
-            "replay_blocked": t5_on,
-            "attack_note":    "Same nonce replayed within 60s → HTTP 400 Replay detected",
-        }})
+        t5 = T5ReplayDefence()
+        t5r = t5.run(t5_on, client_nonce=client_nonce, nonce_provided=nonce_provided, now_ts=now_ts)
+        emit(t5.as_event(t5_on, t5r.proof))
 
-        # ── T8: Availability — confirm request passed all guards ──────────
-        emit({"type": "checkpoint", "id": 8, "name": "availability", "enabled": t8_on, "data": {
-            "rate_limit":        f"{_MAX_LOGIN_ATTEMPTS} attempts → {_LOCKOUT_SECONDS}s lockout" if t8_on else "NONE — no rate limit!",
-            "upload_limit_mb":   _MAX_UPLOAD_BYTES // (1024 * 1024),
-            "upload_size_bytes": len(image_bytes),
-            "health_endpoint":   "/health",
-            "request_accepted":  True,
-            "attack_brute":      f"Attempt {_MAX_LOGIN_ATTEMPTS+1} → HTTP 429 Too Many Requests",
-            "attack_dos":        f"Upload >{_MAX_UPLOAD_BYTES//1024//1024} MB → HTTP 413 Request Entity Too Large",
-        }})
+        t8 = T8Availability()
+        t8r = t8.run(t8_on, image_size=len(image_bytes))
+        emit(t8.as_event(t8_on, t8r.proof))
 
         emit({"type": "done"})
 
+    # ── inference: encrypted-envelope endpoint (CLI client) ──────────────
+
     def _handle_infer_encrypted(self):
-        """
-        Programmatic endpoint: accepts a fully encrypted envelope (from client.py).
-        Returns an encrypted response envelope.
-        """
+        """Accepts a fully-encrypted envelope from client.py; returns encrypted response."""
         claims = self._require_auth()
         if claims is None:
             return
@@ -810,18 +443,16 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             return
 
         client_id = claims["sub"]
+        keys_dir  = KeyStore().keys_dir
         try:
-            pub_path = Path(_KEYS_DIR) / f"{client_id}_public.pem"
+            pub_path = Path(keys_dir) / f"{client_id}_public.pem"
             if not pub_path.exists():
-                self._json(400, {
-                    "error": "Client public key not registered. "
-                             "Please register with your public key first."
-                })
+                self._json(400, {"error": "Client public key not registered."})
                 return
-            client_pub = load_remote_public_key(client_id, keys_dir=_KEYS_DIR)
-            plaintext = open_envelope(
+            client_pub = load_remote_public_key(client_id, keys_dir=keys_dir)
+            plaintext  = open_envelope(
                 envelope_bytes,
-                recipient_private_key=_SERVER_PRIVATE_KEY,
+                recipient_private_key=KeyStore().private_key,
                 sender_public_key=client_pub,
                 expected_sender=client_id,
             )
@@ -831,20 +462,20 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            report = _run_inference(plaintext)
-        except Exception as e:
+            report = InferenceService().run(plaintext)
+        except Exception:
             self._json(500, {"error": "Inference error."})
             return
 
         try:
-            client_pub = load_remote_public_key(client_id, keys_dir=_KEYS_DIR)
-            resp_env = build_envelope(
+            client_pub = load_remote_public_key(client_id, keys_dir=keys_dir)
+            resp_env   = build_envelope(
                 report.encode(),
                 sender_id="server",
-                sender_private_key=_SERVER_PRIVATE_KEY,
+                sender_private_key=KeyStore().private_key,
                 recipient_public_key=client_pub,
             )
-        except Exception as e:
+        except Exception:
             self._json(500, {"error": "Response encryption error."})
             return
 
@@ -855,7 +486,7 @@ class MedVLMHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(resp_env)
 
-    # ── helpers ─────────────────────────────────────────────────────────
+    # ── private helpers ──────────────────────────────────────────────────
 
     def _require_auth(self) -> dict | None:
         auth = self.headers.get("Authorization", "")
@@ -863,14 +494,12 @@ class MedVLMHandler(BaseHTTPRequestHandler):
             self._json(401, {"error": "Missing or invalid Authorization header."})
             return None
         try:
-            claims = verify_token(auth[len("Bearer "):])
-            return claims
+            return verify_token(auth[len("Bearer "):])
         except ValueError as e:
             self._json(403, {"error": str(e)})
             return None
 
     def _try_auth(self) -> dict | None:
-        """Soft auth check — returns claims if valid token present, None otherwise."""
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
             return None
@@ -881,12 +510,98 @@ class MedVLMHandler(BaseHTTPRequestHandler):
 
     def _read_json_body(self) -> dict | None:
         length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length)
+        body   = self.rfile.read(length)
         try:
             return json.loads(body)
         except json.JSONDecodeError:
             self._json(400, {"error": "Invalid JSON body."})
             return None
+
+    def _read_image_upload(self) -> bytes | None:
+        """Parse multipart, validate image; returns raw bytes or writes error."""
+        ct = self.headers.get("Content-Type", "")
+        if "multipart/form-data" not in ct:
+            self._json(400, {"error": "Expected multipart/form-data."})
+            return None
+        length = int(self.headers.get("Content-Length", 0))
+        if length > T8Availability().max_upload_bytes:
+            mb = T8Availability().max_upload_bytes // (1024 * 1024)
+            self._json(413, {"error": f"Upload too large. Max {mb} MB."})
+            return None
+        body = self.rfile.read(length)
+        try:
+            parts = multipart_parser.parse(body, ct)
+        except Exception as e:
+            self._json(400, {"error": f"Multipart parse error: {e}"})
+            return None
+        image_bytes = parts.get("image")
+        if not image_bytes:
+            self._json(400, {"error": "No 'image' field in form data."})
+            return None
+        try:
+            from PIL import Image
+            img = Image.open(io.BytesIO(image_bytes))
+            img.load()
+            del img
+        except Exception as err:
+            log.warning("Image validation failed: %s", err)
+            self._json(400, {"error": f"Invalid image file: {err}"})
+            return None
+        return image_bytes
+
+    def _build_proof(self, claims: dict, image_bytes: bytes, report: str) -> dict:
+        """
+        Run all checkpoints (all enabled=True) and assemble the proof dict
+        for /infer/plain JSON responses.
+        """
+        now_ts      = int(time.time())
+        img_hash    = hashlib.sha256(image_bytes).hexdigest()
+        jwt_raw     = self.headers.get("Authorization", "Bearer ")[7:].split(".")
+        jwt_payload = self._decode_jwt_payload(jwt_raw, claims)
+
+        # T6 first — produces keys consumed by T1 and T2
+        t6r = T6ForwardSecrecy().run(True)
+        aes_key  = t6r.outputs["aes_key"]
+        hmac_key = t6r.outputs["hmac_key"]
+
+        t1r = T1Confidentiality().run(True, aes_key=aes_key, report=report)
+        gcm_nonce = t1r.outputs["gcm_nonce"]
+        gcm_ct    = t1r.outputs["gcm_ct"]
+        gcm_tag   = t1r.outputs["gcm_tag"]
+
+        t2r = T2Integrity().run(
+            True,
+            hmac_key=hmac_key, aes_key=aes_key,
+            gcm_nonce=gcm_nonce, gcm_ct=gcm_ct, gcm_tag=gcm_tag,
+            report=report, t1_enabled=True,
+            image_sha256=img_hash,       # plain endpoint includes image hash
+        )
+        t3r = T3Authentication().run(True, jwt_payload=jwt_payload, claims=claims, now_ts=now_ts)
+        t4r = T4NonRepudiation().run(True, message=image_bytes, signed_over_label="SHA256(image_bytes)")
+        t5r = T5ReplayDefence().run(True, client_nonce="", nonce_provided=False, now_ts=now_ts)
+        t7r = T7SessionToken().run(True, jwt_payload=jwt_payload, now_ts=now_ts)
+        t8r = T8Availability().run(True, image_size=len(image_bytes))
+
+        return {
+            "confidentiality": t1r.proof,
+            "integrity":       t2r.proof,
+            "authentication":  t3r.proof,
+            "non_repudiation": t4r.proof,
+            "replay_defence":  t5r.proof,
+            "forward_secrecy": t6r.proof,
+            "session_token":   t7r.proof,
+            "availability":    t8r.proof,
+        }
+
+    @staticmethod
+    def _decode_jwt_payload(jwt_parts: list, fallback: dict) -> dict:
+        if len(jwt_parts) != 3:
+            return fallback
+        try:
+            segment = jwt_parts[1] + "=" * (4 - len(jwt_parts[1]) % 4)
+            return json.loads(base64.urlsafe_b64decode(segment))
+        except Exception:
+            return fallback
 
     def _json(self, code: int, obj: dict):
         body = json.dumps(obj, indent=2).encode()
@@ -899,27 +614,19 @@ class MedVLMHandler(BaseHTTPRequestHandler):
 
     def _cors_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers",
-                         "Authorization, Content-Type")
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors_headers()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.end_headers()
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 
     def _serve_file(self, path: Path, content_type: str = None):
         if not path.exists() or not path.is_file():
             self._json(404, {"error": "File not found."})
             return
-        # Security: prevent path traversal
         try:
             path.resolve().relative_to(_STATIC_DIR.resolve())
         except ValueError:
             self._json(403, {"error": "Forbidden."})
             return
         data = path.read_bytes()
-        ct = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        ct   = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
         self.send_response(200)
         self.send_header("Content-Type", ct)
         self.send_header("Content-Length", str(len(data)))
@@ -932,39 +639,28 @@ class MedVLMHandler(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------------------
 
 def main():
-    global _SERVER_PRIVATE_KEY, _KEYS_DIR
-
-    p = argparse.ArgumentParser(description="MedVLM-IS End-User Web Application")
+    p = argparse.ArgumentParser(description="MedVLM-IS")
     p.add_argument("--host",     default="127.0.0.1")
     p.add_argument("--port",     type=int, default=5000)
     p.add_argument("--keys-dir", default="keys")
     p.add_argument("--tls",      action="store_true")
     args = p.parse_args()
 
-    _KEYS_DIR = args.keys_dir
-    Path(_KEYS_DIR).mkdir(parents=True, exist_ok=True)
     _STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Ensure server keys exist
-    if not (Path(_KEYS_DIR) / "server_private.pem").exists():
-        log.info("Generating server RSA-4096 key pair …")
-        generate_and_save_keypair("server", keys_dir=_KEYS_DIR)
-
-    _SERVER_PRIVATE_KEY, _ = load_keypair("server", keys_dir=_KEYS_DIR)
-    log.info("Server RSA-4096 key loaded.")
-
-    # Seed a demo user so the app works out-of-the-box
-    if "demo" not in _USER_DB:
-        _register_user("demo", "Demo@12345")
+    # Bootstrap singletons once
+    KeyStore().initialize(args.keys_dir)
+    if not UserStore().exists("demo"):
+        UserStore().register("demo", "Demo@12345")
 
     server = HTTPServer((args.host, args.port), MedVLMHandler)
 
     if args.tls:
         import ssl
-        cert = Path(_KEYS_DIR) / "server_cert.pem"
-        key  = Path(_KEYS_DIR) / "server_tls_key.pem"
+        cert = Path(args.keys_dir) / "server_cert.pem"
+        key  = Path(args.keys_dir) / "server_tls_key.pem"
         if not cert.exists():
-            log.warning("TLS cert not found — run `python3 setup_tls.py` first.")
+            log.warning("TLS cert not found — run `python setup_tls.py` first.")
             sys.exit(1)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(certfile=str(cert), keyfile=str(key))
@@ -973,15 +669,9 @@ def main():
     else:
         scheme = "http"
 
-    url = f"{scheme}://{args.host}:{args.port}"
-    log.info("MedVLM-IS running at  %s", url)
+    log.info("MedVLM-IS running at  %s://%s:%d", scheme, args.host, args.port)
     log.info("Demo account  →  username: demo  |  password: Demo@12345")
-
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        log.info("Shutting down.")
-        server.server_close()
+    server.serve_forever()
 
 
 if __name__ == "__main__":

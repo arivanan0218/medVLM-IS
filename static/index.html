@@ -404,7 +404,7 @@ main {
 @keyframes rot { to { transform: rotate(360deg); } }
 
 /* ── Utilities (replaces inline styles) ── */
-.d-none       { display: none; }
+.d-none       { display: none !important; }
 .btn-mb       { margin-bottom: .9rem; }
 .btn-mt       { margin-top: .4rem; }
 .flabel-hint  { color: var(--muted2); font-size: .65rem; }
@@ -573,6 +573,36 @@ footer {
 .pipe-node.skipped .pn-tag { color: #ff4455; }
 .pipe-node.skipped .pn-lbl { color: #ff3344; }
 .pipe-node.skipped .pn-sub { color: #802020; }
+
+/* ── bypass (T3/T7 when auth toggle is OFF — gate passed with no credentials) ── */
+.pipe-node.bypass {
+  opacity: 1; border-color: var(--orange);
+  background: rgba(255,140,0,.08);
+  animation: bypass-pulse 1.4s ease-in-out 4;
+}
+.pipe-node.bypass .pn-tag { color: var(--orange); }
+.pipe-node.bypass .pn-lbl { color: #ffaa44; }
+.pipe-node.bypass .pn-sub { color: #7a4400; }
+/* opacity-only — GPU composited, no Paint trigger */
+@keyframes bypass-pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
+
+/* arrow tints when gate is bypassed */
+.pipe-arr.lit-orange { color: var(--orange); }
+
+/* ── Breach banner (shown above pipeline when T3 is bypassed) ── */
+.breach-banner {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 11px; margin-bottom: .7rem;
+  background: rgba(255,68,85,.06);
+  border: 1px solid rgba(255,68,85,.35);
+  border-radius: 3px; font-size: .71rem;
+  animation: breach-flash 1.2s ease-in-out 3;
+}
+.bb-ico { color: var(--red); font-size: .9rem; flex-shrink: 0; }
+.bb-msg { color: var(--red); flex: 1; line-height: 1.5; }
+.bb-note { color: var(--muted2); font-size: .67rem; width: 100%; margin-top: 2px; }
+/* opacity-only — GPU composited, no Paint trigger */
+@keyframes breach-flash { 0%,100%{opacity:1} 50%{opacity:.4} }
 
 /* ══ PIPELINE TOOLTIP ═══════════════════════════════════════════════════ */
 .pipe-tip {
@@ -814,6 +844,13 @@ footer {
       <!-- Check rows (always visible — toggles set before upload) -->
       <div class="checks" id="checkList">
 
+        <!-- ══ BREACH BANNER (hidden until T3 is bypassed) ════════════ -->
+        <div id="breachBanner" class="breach-banner d-none">
+          <span class="bb-ico">⚠</span>
+          <span class="bb-msg">SECURITY BREACH — T3 AUTH BYPASSED — anonymous request proceeds through pipeline</span>
+          <span class="bb-note">Pipeline continues to show what an attacker receives. Re-enable T3 to enforce JWT identity verification.</span>
+        </div>
+
         <!-- ══ PIPELINE VISUALIZATION ══════════════════════════════════ -->
         <div class="pipeline-wrap">
 
@@ -930,7 +967,7 @@ footer {
               <span class="chk-name">CONFIDENTIALITY</span>
               <span class="chk-algo">AES-256-GCM · RSA-OAEP</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog1" onchange="onToggle(1)" checked />
+                <input type="checkbox" id="tog1" onchange="onToggle(1)" checked aria-label="Enable T1 Confidentiality (AES-256-GCM)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st1">ON</span>
@@ -944,7 +981,7 @@ footer {
               <span class="chk-name">INTEGRITY</span>
               <span class="chk-algo">HMAC-SHA256 · GCM-TAG</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog2" onchange="onToggle(2)" checked />
+                <input type="checkbox" id="tog2" onchange="onToggle(2)" checked aria-label="Enable T2 Integrity (HMAC-SHA256)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st2">ON</span>
@@ -958,7 +995,7 @@ footer {
               <span class="chk-name">AUTHENTICATION</span>
               <span class="chk-algo">JWT-HS256 · PBKDF2</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog3" onchange="onToggle(3)" checked />
+                <input type="checkbox" id="tog3" onchange="onToggle(3)" checked aria-label="Enable T3 Authentication (JWT-HS256)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st3">ON</span>
@@ -972,7 +1009,7 @@ footer {
               <span class="chk-name">NON-REPUDIATION</span>
               <span class="chk-algo">RSA-PSS-SHA256</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog4" onchange="onToggle(4)" checked />
+                <input type="checkbox" id="tog4" onchange="onToggle(4)" checked aria-label="Enable T4 Non-Repudiation (RSA-PSS)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st4">ON</span>
@@ -986,7 +1023,7 @@ footer {
               <span class="chk-name">REPLAY DEFENCE</span>
               <span class="chk-algo">NONCE-256 · TIMESTAMP</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog5" onchange="onToggle(5)" checked />
+                <input type="checkbox" id="tog5" onchange="onToggle(5)" checked aria-label="Enable T5 Replay Defence (Nonce-256)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st5">ON</span>
@@ -1000,7 +1037,7 @@ footer {
               <span class="chk-name">FORWARD SECRECY</span>
               <span class="chk-algo">EPHEMERAL-KEYS</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog6" onchange="onToggle(6)" checked />
+                <input type="checkbox" id="tog6" onchange="onToggle(6)" checked aria-label="Enable T6 Forward Secrecy (Ephemeral Keys)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st6">ON</span>
@@ -1014,7 +1051,7 @@ footer {
               <span class="chk-name">SESSION TOKEN</span>
               <span class="chk-algo">JWT-JTI · REVOCATION</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog7" onchange="onToggle(7)" checked />
+                <input type="checkbox" id="tog7" onchange="onToggle(7)" checked aria-label="Enable T7 Session Token (JTI Revocation)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st7">ON</span>
@@ -1028,7 +1065,7 @@ footer {
               <span class="chk-name">AVAILABILITY</span>
               <span class="chk-algo">RATE-LIMIT · SIZE-CAP</span>
               <label class="tog" onclick="event.stopPropagation()">
-                <input type="checkbox" id="tog8" onchange="onToggle(8)" checked />
+                <input type="checkbox" id="tog8" onchange="onToggle(8)" checked aria-label="Enable T8 Availability (Rate-Limit)" />
                 <span class="tog-sl"></span>
               </label>
               <span class="chk-st st-ready" id="st8">ON</span>
@@ -1427,10 +1464,10 @@ async function analyseImage() {
 
 // ── Pipeline node state machine ─────────────────────────────────────────
 // id: number (1-8) or string suffix ('img','ai','report','out')
-function setPipeState(id, state /* 'idle'|'enabled'|'disabled'|'active'|'done'|'skipped' */) {
+function setPipeState(id, state /* 'idle'|'enabled'|'disabled'|'active'|'done'|'skipped'|'bypass' */) {
   const el = document.getElementById('pipe' + (Number.isInteger(+id) ? id : '-' + id));
   if (!el) return;
-  el.classList.remove('idle', 'active', 'done', 'enabled', 'disabled', 'skipped');
+  el.classList.remove('idle', 'active', 'done', 'enabled', 'disabled', 'skipped', 'bypass');
   if (state !== 'idle') el.classList.add(state);
 
   // Light the arrow leading INTO this node when it becomes done
@@ -1439,6 +1476,11 @@ function setPipeState(id, state /* 'idle'|'enabled'|'disabled'|'active'|'done'|'
     const arr = document.getElementById(arrId);
     if (arr) arr.classList.add('lit');
   }
+  // Orange arrow when node is bypassed (auth gate disabled)
+  if (state === 'bypass') {
+    const arr = document.getElementById('arr-' + id);
+    if (arr) arr.classList.add('lit-orange');
+  }
 }
 
 function resetPipeline() {
@@ -1446,6 +1488,11 @@ function resetPipeline() {
   ['img','ai','report','out',1,2,4,5,6,8].forEach(id => setPipeState(id, 'idle'));
   ['arr-6','arr-ai','arr-1','arr-2','arr-4','arr-5','arr-8','arr-out'].forEach(id => {
     const el = document.getElementById(id); if (el) el.classList.remove('lit');
+  });
+  // Clear breach state from previous run
+  document.getElementById('breachBanner').classList.add('d-none');
+  ['arr-3','arr-7'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.classList.remove('lit-orange');
   });
 }
 
@@ -1486,6 +1533,13 @@ async function handleStreamEvent(data) {
       setPipeState('out', 'done');
       btn.innerHTML = '<span>⚿</span> &gt; ANALYSE SECURELY';
       btn.disabled = false;
+      break;
+    case 'breach':
+      document.getElementById('breachBanner').classList.remove('d-none');
+      if (data.checkpoint === 3) {
+        setPipeState(3, 'bypass');
+        setPipeState(7, 'bypass');
+      }
       break;
     case 'error':
       ae.textContent = '⚠ '+(data.message||'server error');
@@ -1593,6 +1647,7 @@ function onToggle(n) {
   const isOn = tog.checked;
 
   _proofGen[n] = (_proofGen[n] || 0) + 1;
+  checkEnabled[n] = isOn;   // track state for all checkpoints incl. T3/T7
 
   if (!_analysisStarted) {
     // Pre-analysis: just update visual state, no proof output
@@ -2309,6 +2364,16 @@ function _tipHtml(id) {
     }
 
     case 3: {
+      if (checkEnabled[3] === false) {
+        return T('T3 · AUTH — BYPASSED') +
+          C('curl -s -X POST /infer/plain -F image=@xray.jpg') +
+          L('algorithm',    'NONE — no auth required', 'w') +
+          L('caller',       'unknown — anonymous', 'w') +
+          L('access',       'NONE — any HTTP client', 'w') +
+          L('PHI exposed',  'full radiology report', 'w') +
+          S() +
+          RES('✗ BREACH — authentication gate disabled');
+      }
       const a = pf.authentication || {};
       if (!a.sub) return null;
       const ttl = Math.max(0, (a.exp||0) - Math.floor(Date.now()/1000));
@@ -2326,6 +2391,15 @@ function _tipHtml(id) {
     }
 
     case 7: {
+      if (checkEnabled[7] === false) {
+        return T('T7 · SESSION — BYPASSED') +
+          C('# no session validation on this request') +
+          L('jti check',   'NONE — not validated', 'w') +
+          L('revocation',  'NONE — not checked', 'w') +
+          L('replay risk', 'token reusable indefinitely', 'w') +
+          S() +
+          RES('✗ BREACH — session validation disabled');
+      }
       const s = pf.session_token || {};
       if (!s.algorithm) return null;
       return T('T7 · SESSION — validation output') +

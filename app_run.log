@@ -1,0 +1,56 @@
+2026-05-17 20:41:56,013 [APP] INFO  Server RSA-4096 key loaded.
+2026-05-17 20:41:56,109 [APP] INFO  Registered user: demo
+2026-05-17 20:41:56,119 [APP] INFO  MedVLM-IS running at  http://127.0.0.1:5000
+2026-05-17 20:41:56,119 [APP] INFO  Demo account  \u2192  username: demo  |  password: Demo@12345
+2026-05-17 20:43:50,943 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 20:44:08,468 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 20:44:15,550 [APP] INFO  Initialising MedVLM (CPU mode) …
+2026-05-17 20:44:28,027 [APP] INFO  Loading vision encoder: google/vit-base-patch16-224
+Some weights of ViTModel were not initialized from the model checkpoint at google/vit-base-patch16-224 and are newly initialized: ['pooler.dense.bias', 'pooler.dense.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-05-17 20:44:32,270 [APP] INFO  Loading LLM: Qwen/Qwen2-0.5B-Instruct  (first run downloads ~2.8 GB)
+2026-05-17 20:44:37,752 [APP] INFO  MedVLM ready.
+2026-05-17 20:44:58,570 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 20:51:33,720 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 20:51:44,398 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 20:51:54,794 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 20:52:14,278 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 20:56:13,861 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 20:56:17,658 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 20:56:47,675 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:01:42,425 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 21:01:45,358 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:02:08,453 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:02:44,524 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 21:02:47,659 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:03:21,175 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:15:07,217 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:15:33,823 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:16:07,620 [APP] INFO  Inference: sha256=98495252149658db size=1273793 bytes
+2026-05-17 21:16:37,400 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:30:51,308 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 21:31:11,094 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:31:44,981 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:32:13,120 [APP] INFO  Inference: sha256=da88b9d8eb949b68 size=1051590 bytes
+2026-05-17 21:32:48,302 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:33:53,943 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:34:28,621 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 21:35:00,362 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 21:35:43,282 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:27:57,744 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 22:28:09,888 [APP] INFO  Inference: sha256=6ee87801ca630bdb size=1031418 bytes
+2026-05-17 22:29:04,537 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:45:56,275 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 22:46:11,205 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 22:46:21,698 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 22:47:14,439 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:49:42,821 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 22:49:48,546 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 22:50:40,569 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:51:04,273 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 22:51:41,810 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:58:24,764 [APP] INFO  Login OK: demo from 127.0.0.1
+2026-05-17 22:58:34,804 [APP] INFO  Inference: sha256=570ee100972314d1 size=1106758 bytes
+2026-05-17 22:59:31,014 [APP] INFO  Stream report generated for user 'demo'
+2026-05-17 22:59:52,493 [APP] INFO  Inference: sha256=98495252149658db size=1273793 bytes
+2026-05-17 23:00:48,604 [APP] INFO  Stream report generated for user 'demo'
